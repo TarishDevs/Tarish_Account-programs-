@@ -1,0 +1,29 @@
+Tarish Core — handoff
+
+Project:
+C:\Users\ibesa\OneDrive\Desktop\tarish\tarish-core
+
+Tarish Core mirrors the AccPro accounting workflow in an Arabic-first, right-to-left desktop interface. It retains the Core palette and T mark. Remote account/server mode is disabled so financial records stay local.
+
+Included:
+- Daily/monthly accounting, transaction audit and void/restore, insurance, PDF/Excel exports
+- Debts, worker profiles, attendance, payroll, adjustments, and advances
+- Recurring transactions, invoice creation/settings, and Telegram reporting
+- SQLite persistence on the local computer
+
+Development:
+1. npm install
+2. npm run desktop:dev
+
+Validation:
+npm run build
+npm run build:server
+npm run lint
+npm test
+
+Build the Windows installer with npm run dist.
+
+Database:
+%APPDATA%\Tarish Core\data\tarish.sqlite
+
+First launch imports compatible settings, transactions, debts, and workers from the previous tarish-core.sqlite. The previous database is retained unchanged as a backup, including invoice and payroll history that does not have a matching AccPro record format.

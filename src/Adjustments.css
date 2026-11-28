@@ -1,0 +1,34 @@
+.adjustments-page { max-width: 1440px; padding-top: 10px; }
+.adjustments-back { display: inline-flex; align-items: center; gap: 7px; }
+.adjustments-intro { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding: 42px 0 22px; }
+.adjustments-intro h1 { font-size: 34px; }
+.advance-total { min-width: 205px; display: flex; flex-direction: column; gap: 4px; padding: 13px 16px; border: 1px solid #eed8b6; border-radius: 8px; background: #fffaf1; }
+.advance-total span { color: #765c32; font-size: 11px; }
+.advance-total strong { color: #7c4c00; font-size: 20px; font-variant-numeric: tabular-nums; }
+.payroll-tabs { display: flex; gap: 5px; border-bottom: 1px solid #dfe6e1; margin-bottom: 14px; }
+.payroll-tabs button { padding: 10px 16px; background: transparent; color: #64716b; border-bottom: 2px solid transparent; font-size: 12px; }
+.payroll-tabs button.selected { color: #805000; border-color: #b7791f; font-weight: 700; }
+.adjustment-panel { padding: 20px; border: 1px solid #e1e9e2; border-radius: 9px; background: #fff; }
+.adjustment-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
+.adjustment-toolbar .primary { display: inline-flex; align-items: center; gap: 7px; }
+.adjustment-toolbar label { display: flex; align-items: center; gap: 9px; color: #66736f; font-size: 11px; }
+.adjustment-toolbar input { min-height: 38px; padding: 6px 9px; border: 1px solid #dfe8e1; border-radius: 6px; background: #fbfcfb; color: #283a33; }
+.adjustment-reversed td { color: #88918c; background: #f4f5f4; text-decoration: line-through; }
+.adjustment-reversed td:nth-child(6) { color: #a22b20; text-decoration: none; }
+.advance-list { display: grid; gap: 10px; }
+.advance-item { padding: 16px; border: 1px solid #e2e8e3; border-radius: 8px; background: #fff; }
+.advance-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
+.advance-heading>div:first-child { display: flex; flex-direction: column; gap: 4px; }
+.advance-heading strong { color: #263238; font-size: 15px; }
+.advance-heading small { color: #78867e; font-size: 11px; }
+.advance-balance { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.advance-balance span { color: #78867e; font-size: 10px; }
+.advance-balance b { color: #a43426; font-size: 17px; font-variant-numeric: tabular-nums; }
+.advance-schedule { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 0; }
+.advance-schedule span { padding: 5px 8px; background: #f4f6f4; border: 1px solid #e3e8e4; border-radius: 5px; color: #53615a; font-size: 10px; font-variant-numeric: tabular-nums; }
+.advance-schedule .past-installment { color: #87918b; background: #f8f8f7; text-decoration: line-through; }
+.advance-actions { display: flex; align-items: center; gap: 7px; }
+.advance-actions .secondary { font-size: 11px; }
+.adjustment-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 13px; }
+.adjustment-form-grid .wide { grid-column: 1/-1; }
+@media (max-width: 650px) { .adjustments-page { padding-inline: 16px; } .adjustments-intro { align-items: flex-start; flex-direction: column; padding-top: 28px; } .adjustments-intro h1 { font-size: 28px; } .advance-total { width: 100%; } .adjustment-panel { padding: 14px; } .adjustment-toolbar { align-items: flex-start; flex-direction: column; } .adjustment-form-grid { grid-template-columns: 1fr; } .adjustment-form-grid .wide { grid-column: auto; } .advance-heading { align-items: flex-start; } }

@@ -1,0 +1,25 @@
+.startup-page { min-height: 100vh; display: grid; place-items: center; padding: 28px; background: #f5f7f5; }
+.startup-card { width: min(560px, 100%); padding: 34px; background: #fff; border: 1px solid #e1e9e2; border-radius: 14px; box-shadow: 0 18px 60px #173c3412; }
+.startup-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 42px; }
+.startup-brand > div { display: flex; flex-direction: column; }
+.startup-brand strong { font-size: 20px; }
+.startup-brand small { color: #7d8983; font-size: 11px; }
+.startup-card h1 { margin: 0; font-size: clamp(26px, 5vw, 36px); }
+.startup-card form { margin-top: 24px; }
+.startup-card label { display: flex; flex-direction: column; gap: 7px; margin-bottom: 15px; color: #55645b; font-size: 12px; }
+.startup-card input { min-height: 42px; width: 100%; padding: 9px 11px; border: 1px solid #dfe8e1; border-radius: 6px; background: #fbfcfb; color: #283a33; }
+.startup-card input:focus { outline: 2px solid #cde0d1; border-color: #7da891; }
+.startup-choices, .startup-profiles { display: grid; gap: 12px; margin: 26px 0; }
+.startup-choice { min-height: 100px; display: grid; grid-template-columns: 32px 1fr; grid-template-rows: auto auto; align-items: center; gap: 2px 12px; padding: 18px; text-align: right; color: #34534a; background: #f8faf8; border: 1px solid #e1e9e2; border-radius: 9px; }
+.startup-choice:hover { background: #eff5ef; border-color: #a9c5af; }
+.startup-choice svg { grid-row: span 2; color: #54806a; }
+.startup-choice strong { font-size: 15px; }
+.startup-choice span { color: #76837b; font-size: 12px; }
+.startup-profile { display: flex; align-items: center; gap: 12px; padding: 14px; text-align: right; color: #34534a; background: #f8faf8; border: 1px solid #e1e9e2; border-radius: 7px; }
+.startup-profile > span { flex: 1; display: flex; flex-direction: column; font-weight: 700; }
+.startup-profile small { color: #79867e; font-size: 11px; font-weight: 400; }
+.startup-hint { display: flex; align-items: center; gap: 7px; color: #66786d; font-size: 12px; }
+.startup-actions { display: flex; justify-content: flex-start; gap: 10px; margin-top: 22px; }
+.startup-notice { margin: 20px 0 0; color: #a23c27; font-size: 13px; }
+.startup-card button:disabled { opacity: .6; cursor: wait; }
+@media (max-width: 480px) { .startup-page { padding: 12px; } .startup-card { padding: 24px 18px; } .startup-brand { margin-bottom: 30px; } .startup-actions { flex-wrap: wrap; } }

@@ -1,0 +1,152 @@
+import express from 'express'
+import { DatabaseSync } from 'node:sqlite'
+import type { AddressInfo } from 'node:net'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createAuthRouter, createProfileRouter, createUsersRouter, migrateProfileAuthSchema, type ProfileRecord } from './profile-auth.js'
+
+let db: DatabaseSync
+let server: ReturnType<ReturnType<typeof express>['listen']>
+let baseUrl: string
+let nextProfile = 0
+let previousSetupSecret: string | undefined
+
+beforeEach(async () => {
+  previousSetupSecret = process.env.TARISH_SETUP_SECRET
+  process.env.TARISH_SETUP_SECRET = 'test-only-bootstrap-secret-at-least-32'
+  nextProfile = 0
+  db = new DatabaseSync(':memory:')
+  migrateProfileAuthSchema(db)
+  const app = express()
+  app.use(express.json())
+  const createProfile = (name: string, initialBalance: number): ProfileRecord => {
+    nextProfile += 1
+    const id = `profile-${nextProfile}`
+    const databaseFile = `${id}.sqlite`
+    db.prepare('INSERT INTO profiles (id, name, database_file, initial_balance) VALUES (?, ?, ?, ?)')
+      .run(id, name, databaseFile, initialBalance)
+    return { id, name, database_file: databaseFile, initial_balance: initialBalance, created_at: new Date().toISOString() }
+  }
+  app.use('/api/auth', createAuthRouter(db, createProfile))
+  app.use('/api/profiles', createProfileRouter(db, true, createProfile))
+  app.use('/api/users', createUsersRouter(db))
+  await new Promise<void>((resolve) => { server = app.listen(0, '127.0.0.1', resolve) })
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`
+})
+
+afterEach(async () => {
+  if (server) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
+  db.close()
+  if (previousSetupSecret === undefined) delete process.env.TARISH_SETUP_SECRET
+  else process.env.TARISH_SETUP_SECRET = previousSetupSecret
+})
+
+async function request<T>(path: string, options: { method?: string; body?: unknown; token?: string; profileId?: string } = {}) {
+  const headers = new Headers()
+  if (options.body !== undefined) headers.set('Content-Type', 'application/json')
+  if (options.token) headers.set('Authorization', `Bearer ${options.token}`)
+  if (options.profileId) headers.set('X-Tarish-Profile', options.profileId)
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: options.method || 'GET',
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  })
+  return { response, data: await response.json() as T & { error?: string } }
+}
+
+async function createOwner() {
+  return request<{ token: string; user: { id: number }; profiles: ProfileRecord[] }>('/auth/setup', {
+    method: 'POST',
+    body: { setupSecret: 'test-only-bootstrap-secret-at-least-32', username: 'owner', password: 'a-very-secure-test-password', profileName: 'Main company', initialBalance: 125000 },
+  })
+}
+
+describe('hosted profile authentication', () => {
+  it('requires the server bootstrap secret and records the initial profile balance', async () => {
+    const blocked = await request('/auth/setup', {
+      method: 'POST',
+      body: { setupSecret: 'wrong', username: 'owner', password: 'a-very-secure-test-password', profileName: 'Main company', initialBalance: 125000 },
+    })
+    expect(blocked.response.status).toBe(403)
+    expect(db.prepare('SELECT COUNT(*) AS count FROM profiles').get()).toEqual({ count: 0 })
+
+    const setup = await createOwner()
+    expect(setup.response.status).toBe(201)
+    expect(setup.data.profiles[0]).toMatchObject({ name: 'Main company', initial_balance: 125000 })
+    expect(db.prepare('SELECT password_hash FROM users WHERE id = ?').get(setup.data.user.id)).not.toMatchObject({ password_hash: 'a-very-secure-test-password' })
+
+    const invalidLogin = await request('/auth/login', { method: 'POST', body: { username: 'owner', password: 'wrong-password' } })
+    expect(invalidLogin.response.status).toBe(401)
+    const login = await request<{ token: string; profiles: { id: string; role: string }[] }>('/auth/login', {
+      method: 'POST',
+      body: { username: 'owner', password: 'a-very-secure-test-password' },
+    })
+    expect(login.response.status).toBe(200)
+    expect(login.data.profiles).toEqual([{ id: 'profile-1', name: 'Main company', role: 'owner' }])
+  })
+
+  it('isolates profile membership and restricts profile and account administration to owners', async () => {
+    const owner = await createOwner()
+    const firstProfile = owner.data.profiles[0].id
+    const secondProfile = await request<{ id: string; name: string }>('/profiles', {
+      method: 'POST',
+      token: owner.data.token,
+      profileId: firstProfile,
+      body: { name: 'Second company', initialBalance: 0 },
+    })
+    expect(secondProfile.response.status).toBe(201)
+
+    const staff = await request<{ id: number }>('/users', {
+      method: 'POST',
+      token: owner.data.token,
+      profileId: firstProfile,
+      body: { username: 'accountant', password: 'another-secure-password' },
+    })
+    expect(staff.response.status).toBe(201)
+
+    const staffLogin = await request<{ token: string; profiles: { id: string; role: string }[] }>('/auth/login', {
+      method: 'POST',
+      body: { username: 'accountant', password: 'another-secure-password' },
+    })
+    expect(staffLogin.data.profiles).toEqual([{ id: firstProfile, name: 'Main company', role: 'staff' }])
+    const deniedUsers = await request('/users', { token: staffLogin.data.token, profileId: firstProfile })
+    expect(deniedUsers.response.status).toBe(403)
+    const deniedProfileCreation = await request('/profiles', {
+      method: 'POST',
+      token: staffLogin.data.token,
+      profileId: firstProfile,
+      body: { name: 'Unauthorized', initialBalance: 0 },
+    })
+    expect(deniedProfileCreation.response.status).toBe(403)
+    const secondProfileAccess = await request('/users', { token: staffLogin.data.token, profileId: secondProfile.data.id })
+    expect(secondProfileAccess.response.status).toBe(403)
+  })
+
+  it('supports owner password resets and disables affected sessions', async () => {
+    const owner = await createOwner()
+    const profileId = owner.data.profiles[0].id
+    const staff = await request<{ id: number }>('/users', {
+      method: 'POST',
+      token: owner.data.token,
+      profileId,
+      body: { username: 'staff-user', password: 'staff-password-1234' },
+    })
+    const login = await request<{ token: string }>('/auth/login', {
+      method: 'POST',
+      body: { username: 'staff-user', password: 'staff-password-1234' },
+    })
+    const reset = await request(`/users/${staff.data.id}/password`, {
+      method: 'PUT',
+      token: owner.data.token,
+      profileId,
+      body: { password: 'new-staff-password-1234' },
+    })
+    expect(reset.response.status).toBe(200)
+    const oldSession = await request('/auth/me', { token: login.data.token })
+    expect(oldSession.response.status).toBe(401)
+    const newLogin = await request('/auth/login', {
+      method: 'POST',
+      body: { username: 'staff-user', password: 'new-staff-password-1234' },
+    })
+    expect(newLogin.response.status).toBe(200)
+  })
+})

@@ -1,0 +1,23 @@
+.settings-page { padding-top: 28px; }
+.settings-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding-bottom: 24px; border-bottom: 1px solid #dfe6e1; }
+.settings-header h1 { margin: 14px 0 0; }
+.settings-mode { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 20px; background: #eef3ef; color: #34534a; font-size: 12px; }
+.settings-mode i { width: 7px; height: 7px; border-radius: 50%; background: #8d9a91; }
+.settings-mode.online i { background: #23855e; }
+.settings-panel { margin-top: 20px; padding: 24px; background: white; border: 1px solid #e1e9e2; border-radius: 10px; }
+.settings-panel-title { display: flex; align-items: center; justify-content: space-between; color: #567566; }
+.settings-panel-title h2 { color: #253931; }
+.settings-profile-list, .settings-account-list { display: grid; gap: 8px; margin-top: 18px; }
+.settings-profile, .settings-account { display: flex; align-items: center; gap: 12px; padding: 12px; background: #f8faf8; border: 1px solid #e8eee9; border-radius: 7px; }
+.settings-profile > span, .settings-account > span { display: flex; flex: 1; flex-direction: column; gap: 2px; }
+.settings-profile small, .settings-account small { color: #7b8980; font-size: 11px; }
+.settings-inline-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; margin-top: 18px; padding-top: 18px; border-top: 1px solid #edf1ed; }
+.settings-inline-form label, .settings-reset-form label { display: flex; flex-direction: column; gap: 6px; color: #55645b; font-size: 12px; }
+.settings-inline-form input, .settings-reset-form input { min-height: 40px; width: 100%; padding: 8px 10px; border: 1px solid #dfe8e1; border-radius: 6px; background: #fbfcfb; }
+.settings-inline-form .primary { justify-content: center; min-height: 40px; }
+.settings-reset-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 16px; padding: 14px; background: #f5f8f5; border-radius: 7px; }
+.settings-reset-form p { flex-basis: 100%; margin: 0; color: #55645b; font-size: 13px; }
+.settings-reset-form label { flex: 1; }
+.settings-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.settings-actions { margin-bottom: 40px; }
+@media (max-width: 620px) { .settings-page { padding-top: 18px; } .settings-panel { padding: 17px; } .settings-inline-form { grid-template-columns: 1fr; } .settings-account { flex-wrap: wrap; } .settings-account > span { min-width: 65%; } }

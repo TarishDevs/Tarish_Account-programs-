@@ -1,0 +1,48 @@
+.workers-page { max-width: 1500px; padding-top: 10px; }
+.workers-actions, .profile-controls, .worker-section-heading, .workers-intro, .worker-toolbar, .profile-heading, .back-link, .worker-count { display: flex; align-items: center; }
+.workers-actions { gap: 10px; }
+.workers-actions .secondary { gap: 7px; }
+.workers-intro { justify-content: space-between; gap: 20px; padding: 42px 0 28px; }
+.workers-intro h1, .profile-identity h1 { font-size: 34px; }
+.worker-count { gap: 9px; background: #fff; border: 1px solid #e1e9e2; border-radius: 8px; padding: 10px 15px; color: #58685f; font-size: 13px; }
+.worker-toolbar { gap: 10px; padding-bottom: 16px; }
+.worker-toolbar .search { background: #fff; }
+.worker-toolbar>select { height: 42px; min-width: 150px; padding: 8px 11px; color: #283a33; border: 1px solid #dfe8e1; background: #fff; border-radius: 6px; }
+.worker-table, .worker-section { background: #fff; border: 1px solid #e1e9e2; border-radius: 9px; padding: 20px; }
+.worker-table table { min-width: 750px; }
+.worker-table td { height: 58px; }
+.worker-name { padding: 0; background: transparent; color: #345d50; font-weight: 700; }
+.worker-name:hover { text-decoration: underline; }
+.worker-status { display: inline-flex; align-items: center; padding: 4px 9px; border-radius: 14px; white-space: nowrap; font-size: 11px; }
+.worker-status.active { color: #236b45; background: #e6f4e8; }
+.worker-status.suspended { color: #875900; background: #fff2d6; }
+.worker-status.left { color: #737d77; background: #eef0ef; }
+.worker-profile { padding-top: 25px; }
+.back-link { gap: 7px; padding: 0; background: transparent; color: #65756c; font-size: 12px; }
+.profile-heading { flex-wrap: wrap; gap: 16px; padding: 26px 0; }
+.profile-icon { width: 54px; height: 54px; display: grid; place-items: center; border-radius: 12px; background: #f8ead0; color: #865300; }
+.profile-identity { flex: 1; min-width: 220px; }
+.profile-identity .eyebrow { margin-bottom: 4px; }
+.profile-identity h1 { line-height: 1.25; }
+.profile-identity>p:last-child { color: #738079; margin: 5px 0 0; font-size: 12px; }
+.profile-controls { gap: 8px; flex-wrap: wrap; }
+.profile-controls .secondary, .profile-controls .primary { gap: 7px; }
+.worker-summary { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin-bottom: 18px; }
+.worker-stat { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 110px; padding: 16px; background: white; border: 1px solid #e1e9e2; border-radius: 8px; }
+.worker-stat span, .worker-stat small, .worker-details span { color: #738079; font-size: 11px; }
+.worker-stat strong { color: #263238; font-size: 19px; font-variant-numeric: tabular-nums; }
+.worker-stat small { line-height: 1.5; }
+.worker-section { margin-top: 15px; }
+.worker-section-heading { justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+.worker-section-heading h2 { font-size: 20px; }
+.worker-section-heading .muted { font-size: 11px; }
+.worker-money { font-variant-numeric: tabular-nums; direction: ltr; text-align: right; color: #263238; font-weight: 700; white-space: nowrap; }
+.worker-details { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; }
+.worker-details>div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.worker-details strong { font-size: 12px; overflow-wrap: anywhere; }
+.worker-modal { width: min(680px,100%); max-height: 90vh; overflow-y: auto; }
+.worker-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.worker-form-grid .worker-notes { grid-column: 1 / -1; }
+.worker-form-grid textarea { min-height: 76px; resize: vertical; }
+@media (max-width: 850px) { .worker-summary { grid-template-columns: 1fr 1fr; } .profile-heading { align-items: flex-start; } .profile-controls { flex-basis: 100%; } .worker-details { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .workers-page { padding-inline: 16px; } .workers-intro { align-items: flex-start; flex-direction: column; padding-top: 28px; } .workers-intro h1, .profile-identity h1 { font-size: 27px; } .worker-toolbar { align-items: stretch; flex-direction: column; } .worker-toolbar>select { width: 100%; } .worker-summary { gap: 8px; } .worker-stat { min-height: 100px; padding: 12px; } .worker-stat strong { font-size: 15px; } .worker-section { padding: 15px; } .worker-form-grid { grid-template-columns: 1fr; } .worker-form-grid .worker-notes { grid-column: auto; } .workers-actions .secondary { font-size: 10px; padding: 8px; } }

@@ -1,0 +1,52 @@
+.debts-page { max-width: 1440px; padding-top: 10px; }
+.debts-shortcut { width: 100%; display: flex; align-items: center; gap: 14px; margin: 0 0 22px; padding: 16px 18px; border: 1px solid #d5e5dd; border-radius: 9px; background: #fff; color: #263a32; text-align: right; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.debts-shortcut:hover { border-color: #9ab8a7; box-shadow: 0 8px 20px #173b3210; transform: translateY(-1px); }
+.debts-shortcut-icon { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 auto; border-radius: 10px; background: #edf6f0; color: #176044; }
+.debts-shortcut>span:nth-child(2) { display: flex; flex: 1; flex-direction: column; gap: 3px; }
+.debts-shortcut strong { font-size: 15px; }
+.debts-shortcut small { color: #77827c; font-size: 11px; }
+.debts-shortcut>svg { color: #718078; }
+.debts-back { display: inline-flex; align-items: center; gap: 7px; }
+.debts-intro { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding: 42px 0 22px; }
+.debts-intro h1 { margin: 6px 0; font-size: 34px; }
+.debts-total { min-width: 220px; display: flex; flex-direction: column; gap: 4px; padding: 13px 16px; border: 1px solid #d5e5dd; border-radius: 8px; background: #f5faf7; }
+.debts-total span { color: #536c60; font-size: 11px; }
+.debts-total strong { color: #176044; font-size: 20px; font-variant-numeric: tabular-nums; }
+.debt-panel { padding: 20px; border: 1px solid #e1e9e2; border-radius: 9px; background: #fff; }
+.debt-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
+.debt-toolbar h2 { margin: 0 0 4px; font-size: 18px; }
+.debt-toolbar .muted { margin: 0; font-size: 12px; }
+.debt-toolbar .primary, .debtor-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.debtor-list { display: grid; gap: 11px; }
+.debtor-card { padding: 16px; border: 1px solid #e2e8e3; border-radius: 8px; background: #fff; }
+.debtor-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; }
+.debtor-heading>div:first-child { display: flex; flex-direction: column; gap: 4px; }
+.debtor-heading h3 { margin: 0; color: #263a32; font-size: 16px; }
+.debtor-heading span, .debtor-heading small { color: #78867e; font-size: 11px; }
+.debtor-balance { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.debtor-balance span { color: #78867e; font-size: 10px; }
+.debtor-balance strong { color: #a43426; font-size: 17px; font-variant-numeric: tabular-nums; }
+.debtor-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+.debtor-actions button { font-size: 11px; }
+.debtor-history { margin-top: 12px; border-top: 1px solid #edf1ed; padding-top: 10px; color: #53615a; font-size: 12px; }
+.debtor-history summary { display: flex; align-items: center; gap: 7px; cursor: pointer; font-weight: 700; }
+.debtor-event-list { display: grid; gap: 7px; margin-top: 10px; }
+.debtor-event { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; color: #6b7770; font-size: 11px; }
+.debtor-event strong { flex: 0 0 auto; color: #a43426; font-variant-numeric: tabular-nums; }
+.debtor-event strong.payment-event { color: #176044; }
+.debts-notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid #d5e5dd; border-radius: 7px; background: #f5faf7; color: #176044; font-size: 12px; }
+.debts-notice button { display: grid; place-items: center; padding: 3px; background: transparent; color: inherit; }
+.debts-empty { padding: 24px; color: #758179; text-align: center; font-size: 12px; }
+.debts-form-balance { color: #65736b; font-size: 12px; }
+.debts-form-balance strong { color: #a43426; }
+.debts-footer { display: flex; align-items: center; gap: 7px; padding: 16px 3px; color: #77827c; font-size: 11px; }
+@media (max-width: 650px) {
+  .debts-page { padding-inline: 16px; }
+  .debts-shortcut { align-items: flex-start; }
+  .debts-intro { align-items: flex-start; flex-direction: column; padding-top: 28px; }
+  .debts-intro h1 { font-size: 28px; }
+  .debts-total { width: 100%; }
+  .debt-panel { padding: 14px; }
+  .debt-toolbar { align-items: flex-start; flex-direction: column; }
+  .debtor-heading { align-items: flex-start; }
+}

@@ -1,0 +1,300 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { ArrowLeft, Cloud, HardDrive, KeyRound, Plus, RefreshCw, ShieldCheck, UserRound, UsersRound } from 'lucide-react'
+import TelegramSettings from './TelegramSettings'
+import { apiFetch, clearClientSession, getClientMode, getSelectedProfile, restartClient } from './api-client'
+import './Settings.css'
+
+type Profile = { id: string; name: string; role?: 'owner' | 'staff'; initialBalance?: number }
+type Account = { id: number; username: string; active: number; role: 'owner' | 'staff' }
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await apiFetch(path, init)
+  const data = await response.json() as T & { error?: string }
+  if (!response.ok) throw new Error(data.error || 'تعذر تنفيذ الطلب')
+  return data
+}
+
+export default function Settings({ onBack, onNotice, onOpenInvoice }: { onBack: () => void; onNotice: (message: string) => void; onOpenInvoice?: () => void }) {
+  const mode = getClientMode()
+  const currentProfileId = getSelectedProfile()
+  const [profiles, setProfiles] = useState<Profile[]>([])
+  const [accounts, setAccounts] = useState<Account[]>([])
+  const [owner, setOwner] = useState(false)
+  const [profileName, setProfileName] = useState('')
+  const [initialBalance, setInitialBalance] = useState('')
+  const [username, setUsername] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [passwordTarget, setPasswordTarget] = useState<Account | null>(null)
+  const [selfPassword, setSelfPassword] = useState({ current: '', next: '' })
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [showTelegram, setShowTelegram] = useState(false)
+  const [invoiceSettings, setInvoiceSettings] = useState({
+    companyName: '',
+    contactName: '',
+    phone: '',
+    email: '',
+    address: '',
+    logoUrl: '',
+    numberPrefix: 'INV',
+    nextNumber: '1',
+    details: '',
+    footerNote: '',
+  })
+
+  const load = useCallback(async () => {
+    try {
+      const [list, settings] = await Promise.all([
+        requestJson<Profile[]>('/api/profiles'),
+        requestJson<Record<string, string>>('/api/settings'),
+      ])
+      setProfiles(list)
+      setInvoiceSettings({
+        companyName: settings.invoice_company_name || '',
+        contactName: settings.invoice_contact_name || '',
+        phone: settings.invoice_phone || '',
+        email: settings.invoice_email || '',
+        address: settings.invoice_address || '',
+        logoUrl: settings.invoice_logo_url || '',
+        numberPrefix: settings.invoice_number_prefix || 'INV',
+        nextNumber: settings.invoice_number_next || '1',
+        details: settings.invoice_details || '',
+        footerNote: settings.invoice_footer_note || '',
+      })
+      if (mode === 'online') {
+        const session = await requestJson<{ profiles: Profile[] }>('/api/auth/me')
+        const membership = session.profiles.find((profile) => profile.id === currentProfileId)
+        const isOwner = membership?.role === 'owner'
+        setOwner(isOwner)
+        if (isOwner) setAccounts(await requestJson<Account[]>('/api/users'))
+      }
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : 'تعذر تحميل الإعدادات')
+    } finally {
+      setLoading(false)
+    }
+  }, [currentProfileId, mode, onNotice])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [load])
+
+  async function createProfile(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await requestJson('/api/profiles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: profileName, initialBalance: Number(initialBalance || 0) }),
+      })
+      onNotice('تم إنشاء الملف المالي ورصيد افتتاحي محفوظ في السجل')
+      setProfileName('')
+      setInitialBalance('')
+      await load()
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : 'تعذر إنشاء الملف المالي')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function createUser(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await requestJson('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password: newPassword }),
+      })
+      setUsername('')
+      setNewPassword('')
+      onNotice('تم إنشاء حساب الموظف؛ أرسل له اسم المستخدم وكلمة المرور بأمان')
+      await load()
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : 'تعذر إنشاء الحساب')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function changeAccountPassword(event: FormEvent) {
+    event.preventDefault()
+    if (!passwordTarget) return
+    setBusy(true)
+    try {
+      await requestJson(`/api/users/${passwordTarget.id}/password`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: newPassword }),
+      })
+      setPasswordTarget(null)
+      setNewPassword('')
+      onNotice('تم تغيير كلمة المرور وإبطال جلسات الحساب السابقة')
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : 'تعذر تغيير كلمة المرور')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggleAccount(account: Account) {
+    try {
+      await requestJson(`/api/users/${account.id}/active`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active: !account.active }),
+      })
+      await load()
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : 'تعذر تحديث حالة الحساب')
+    }
+  }
+
+  async function updateOwnPassword(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await requestJson('/api/auth/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword: selfPassword.current, password: selfPassword.next }),
+      })
+      clearClientSession()
+      onNotice('تم تغيير كلمة المرور. سجّل الدخول مجددًا.')
+      restartClient()
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : 'تعذر تغيير كلمة المرور')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function logout() {
+    try {
+      if (mode === 'online') await requestJson('/api/auth/logout', { method: 'POST' })
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : 'تعذر إنهاء الجلسة على الخادم')
+      return
+    }
+    clearClientSession()
+    restartClient()
+  }
+
+  async function saveInvoiceSettings(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      const payload: Array<[string, string]> = [
+        ['invoice_company_name', invoiceSettings.companyName],
+        ['invoice_contact_name', invoiceSettings.contactName],
+        ['invoice_phone', invoiceSettings.phone],
+        ['invoice_email', invoiceSettings.email],
+        ['invoice_address', invoiceSettings.address],
+        ['invoice_logo_url', invoiceSettings.logoUrl],
+        ['invoice_number_prefix', invoiceSettings.numberPrefix],
+        ['invoice_number_next', invoiceSettings.nextNumber],
+        ['invoice_details', invoiceSettings.details],
+        ['invoice_footer_note', invoiceSettings.footerNote],
+      ]
+      for (const [key, value] of payload) {
+        await requestJson(`/api/settings/${key}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ value }),
+        })
+      }
+      onNotice('تم حفظ إعدادات الفاتورة')
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : 'تعذر حفظ إعدادات الفاتورة')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (showTelegram) return <TelegramSettings onBack={() => setShowTelegram(false)} onNotice={onNotice} />
+
+  return <main dir="rtl" className="settings-page">
+    <header className="settings-header"><div><button type="button" className="secondary" onClick={onBack}><ArrowLeft size={16} /> العودة للحسابات</button><p className="eyebrow">الإعدادات</p><h1>الملفات والاتصال</h1></div>
+      <span className={`settings-mode ${mode}`}><i />{mode === 'online' ? <><Cloud size={15} /> متصل</> : <><HardDrive size={15} /> محلي</>}</span>
+    </header>
+    {loading ? <section className="settings-panel">جارٍ تحميل الإعدادات…</section> : <>
+      <section className="settings-panel">
+        <div className="settings-panel-title"><div><p className="eyebrow">مساحة العمل</p><h2>الملفات المالية</h2></div><ShieldCheck size={20} /></div>
+        <p className="muted">كل ملف مالي محفوظ في قاعدة بيانات منفصلة. الرصيد الافتتاحي يُسجل كحركة دخل ولا يُحذف من السجل.</p>
+        <div className="settings-profile-list">{profiles.map((profile) => <div className="settings-profile" key={profile.id}>
+          <span><strong>{profile.name}</strong>{profile.id === currentProfileId && <small>الملف الحالي</small>}</span>
+          {profile.id !== currentProfileId && <button type="button" className="secondary" onClick={() => { localStorage.setItem('tarish.profileId', profile.id); restartClient() }}>اختيار</button>}
+        </div>)}</div>
+        {(mode === 'local' || owner) && <form className="settings-inline-form" onSubmit={(event) => void createProfile(event)}>
+          <label>اسم الملف<input required maxLength={80} value={profileName} onChange={(event) => setProfileName(event.target.value)} /></label>
+          <label>الرصيد الافتتاحي (د.ع)<input required type="number" min="0" step="1" value={initialBalance} onChange={(event) => setInitialBalance(event.target.value)} /></label>
+          <button type="submit" className="primary" disabled={busy}><Plus size={15} /> إنشاء ملف</button>
+        </form>}
+      </section>
+
+      {mode === 'online' && <>
+        {owner && <section className="settings-panel">
+          <div className="settings-panel-title"><div><p className="eyebrow">إدارة الوصول</p><h2>حسابات الموظفين</h2></div><UsersRound size={20} /></div>
+          <p className="muted">لكل شخص حسابه الخاص. الموظفون لديهم صلاحية المحاسبة، والمالك وحده يدير الحسابات والملفات.</p>
+          <div className="settings-account-list">{accounts.map((account) => <div className="settings-account" key={account.id}>
+            <UserRound size={18} /><span><strong>{account.username}</strong><small>{account.role === 'owner' ? 'مالك' : 'موظف'} · {account.active ? 'نشط' : 'موقوف'}</small></span>
+            {account.role === 'staff' && <>
+              <button type="button" className="secondary" onClick={() => { setPasswordTarget(account); setNewPassword('') }}>كلمة مرور</button>
+              <button type="button" className="secondary" onClick={() => void toggleAccount(account)}>{account.active ? 'إيقاف' : 'تفعيل'}</button>
+            </>}
+          </div>)}</div>
+          <form className="settings-inline-form" onSubmit={(event) => void createUser(event)}>
+            <label>اسم مستخدم جديد<input dir="ltr" required minLength={3} maxLength={40} pattern="[A-Za-z0-9._-]+" autoComplete="off" value={username} onChange={(event) => setUsername(event.target.value)} /></label>
+            <label>كلمة المرور (12 حرفًا على الأقل)<input dir="ltr" required minLength={12} maxLength={256} type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /></label>
+            <button type="submit" className="primary" disabled={busy}><Plus size={15} /> إضافة موظف</button>
+          </form>
+          {passwordTarget && <form className="settings-reset-form" onSubmit={(event) => void changeAccountPassword(event)}>
+            <p>تعيين كلمة مرور جديدة لـ <bdi dir="ltr">{passwordTarget.username}</bdi></p>
+            <label>كلمة المرور الجديدة<input dir="ltr" required minLength={12} maxLength={256} type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /></label>
+            <button type="button" className="secondary" onClick={() => setPasswordTarget(null)}>إلغاء</button><button type="submit" className="primary" disabled={busy}>حفظ</button>
+          </form>}
+        </section>}
+        <section className="settings-panel">
+          <div className="settings-panel-title"><div><p className="eyebrow">حماية الحساب</p><h2>كلمة مروري</h2></div><KeyRound size={20} /></div>
+          <form className="settings-inline-form" onSubmit={(event) => void updateOwnPassword(event)}>
+            <label>الحالية<input dir="ltr" required type="password" autoComplete="current-password" value={selfPassword.current} onChange={(event) => setSelfPassword({ ...selfPassword, current: event.target.value })} /></label>
+            <label>الجديدة (12 حرفًا على الأقل)<input dir="ltr" required minLength={12} maxLength={256} type="password" autoComplete="new-password" value={selfPassword.next} onChange={(event) => setSelfPassword({ ...selfPassword, next: event.target.value })} /></label>
+            <button type="submit" className="primary" disabled={busy}>تغيير كلمة المرور</button>
+          </form>
+        </section>
+      </>}
+
+      <section className="settings-panel">
+        <div className="settings-panel-title"><div><p className="eyebrow">الفواتير</p><h2>إعدادات الفاتورة</h2></div><KeyRound size={20} /></div>
+        <p className="muted">هذه القيم تُستخدم تلقائياً في منشئ الفواتير، بما في ذلك رقم الفاتورة، بيانات التواصل، الشعار، وملاحظات الورقة.</p>
+        <form className="settings-inline-form" onSubmit={(event) => void saveInvoiceSettings(event)}>
+          <label>اسم الشركة<input value={invoiceSettings.companyName} onChange={(event) => setInvoiceSettings({ ...invoiceSettings, companyName: event.target.value })} /></label>
+          <label>اسم جهة الاتصال<input value={invoiceSettings.contactName} onChange={(event) => setInvoiceSettings({ ...invoiceSettings, contactName: event.target.value })} /></label>
+          <label>رقم الهاتف<input value={invoiceSettings.phone} onChange={(event) => setInvoiceSettings({ ...invoiceSettings, phone: event.target.value })} /></label>
+          <label>البريد الإلكتروني<input type="email" value={invoiceSettings.email} onChange={(event) => setInvoiceSettings({ ...invoiceSettings, email: event.target.value })} /></label>
+          <label>العنوان<input value={invoiceSettings.address} onChange={(event) => setInvoiceSettings({ ...invoiceSettings, address: event.target.value })} /></label>
+          <label>رابط الشعار أو مسار الصورة<input value={invoiceSettings.logoUrl} onChange={(event) => setInvoiceSettings({ ...invoiceSettings, logoUrl: event.target.value })} /></label>
+          <label>بادئة رقم الفاتورة<input value={invoiceSettings.numberPrefix} onChange={(event) => setInvoiceSettings({ ...invoiceSettings, numberPrefix: event.target.value.toUpperCase() })} /></label>
+          <label>رقم الفاتورة التالي<input type="number" min="1" step="1" value={invoiceSettings.nextNumber} onChange={(event) => setInvoiceSettings({ ...invoiceSettings, nextNumber: event.target.value })} /></label>
+          <label>تفاصيل الفاتورة<textarea value={invoiceSettings.details} rows={3} onChange={(event) => setInvoiceSettings({ ...invoiceSettings, details: event.target.value })} /></label>
+          <label>ملاحظات السداد<textarea value={invoiceSettings.footerNote} rows={3} onChange={(event) => setInvoiceSettings({ ...invoiceSettings, footerNote: event.target.value })} /></label>
+          <button type="submit" className="primary" disabled={busy}>حفظ إعدادات الفاتورة</button>
+        </form>
+      </section>
+
+      <section className="settings-panel settings-actions">
+        <div className="settings-panel-title"><div><p className="eyebrow">جلسة التطبيق</p><h2>إعادة التشغيل والاتصال</h2></div><RefreshCw size={20} /></div>
+        <p className="muted">إعادة التشغيل تعيدك إلى شاشة اختيار الوضع. لن تحذف الملفات أو الحركات.</p>
+        <div className="settings-buttons"><button type="button" className="secondary" onClick={() => setShowTelegram(true)}>إعدادات تيليجرام</button>
+          {onOpenInvoice && <button type="button" className="secondary" onClick={onOpenInvoice}>منشئ الفواتير</button>}
+          {mode === 'online' && <button type="button" className="secondary" onClick={() => void logout()}>تسجيل الخروج</button>}
+          <button type="button" className="primary" onClick={restartClient}><RefreshCw size={15} /> إعادة التشغيل واختيار الوضع</button>
+        </div>
+      </section>
+    </>}
+  </main>
+}

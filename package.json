@@ -1,0 +1,71 @@
+{
+  "name": "tarish-core",
+  "private": true,
+  "version": "0.0.2",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "server": "tsx server/index.ts",
+    "build": "tsc -b && vite build",
+    "build:server": "tsc -p tsconfig.server.json && esbuild server/index.ts --bundle --platform=node --format=cjs --outfile=dist-server/index.cjs",
+    "desktop": "electron .",
+    "desktop:dev": "concurrently \"vite\" \"npm:server\" \"wait-on http://localhost:5173 && cross-env TARISH_DEV=1 electron .\"",
+    "lint": "oxlint src server electron",
+    "test": "vitest run",
+    "preview": "vite preview",
+    "dist": "npm run build && npm run build:server && electron-builder --win"
+  },
+  "dependencies": {
+    "@fontsource/cairo": "^5.3.0",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "concurrently": "^10.0.7",
+    "cors": "^2.8.6",
+    "exceljs": "^4.4.0",
+    "express": "^5.3.0",
+    "lucide-react": "^1.78.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "wait-on": "^9.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "oxlint": "^1.90.0",
+    "tsx": "^4.23.15",
+    "typescript": "~7.0.2",
+    "vite": "^8.3.6",
+    "cross-env": "^10.1.0",
+    "vitest": "^5.0.2",
+    "xlsx": "^0.18.5"
+  },
+  "build": {
+    "appId": "com.tarish.core",
+    "productName": "Tarish Core",
+    "files": [
+      "dist/**/*",
+      "dist-server/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "asarUnpack": ["dist-server/**/*"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "Tarish-Core-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Tarish Core"
+    }
+  }
+}
