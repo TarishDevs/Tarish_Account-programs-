@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import {
   ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Banknote, CalendarDays, ClipboardCheck,
@@ -80,6 +80,7 @@ type RecurringMonthlySummary = {
 }
 
 const api = '/api'
+const defaultAccentColor = '#d6f25d'
 const transactionCategories = ['التأمينات', 'شحن محفظة', 'استرجاع تأمينات', 'سعر طلب', 'أخرى']
 const categoryDirections: Record<string, Direction> = {
   التأمينات: 'in',
@@ -90,6 +91,15 @@ const categoryDirections: Record<string, Direction> = {
 }
 const money = (value: number) => `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(value)} د.ع`
 const integer = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+
+function accentInk(color: string): string {
+  const channels = color.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i)
+  if (!channels) return '#173b32'
+  const [red, green, blue] = channels.slice(1).map((value) => parseInt(value, 16) / 255)
+  const luminance = [red, green, blue].map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0)
+  return luminance > 0.42 ? '#173b32' : '#ffffff'
+}
 
 function businessDateNow(rollover = '00:00'): string {
   const [hours, minutes] = rollover.split(':').map(Number)
@@ -120,6 +130,7 @@ function App() {
   const firstDay = useRef(initialToday)
   const [today, setToday] = useState(initialToday)
   const [dayRollover, setDayRollover] = useState('00:00')
+  const [accentColor, setAccentColor] = useState(defaultAccentColor)
   const [selectedDay, setSelectedDay] = useState(initialToday)
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [summary, setSummary] = useState<DailySummary | null>(null)
@@ -130,6 +141,9 @@ function App() {
   const [monthlyLoading, setMonthlyLoading] = useState(true)
   const summaryRequestId = useRef(0)
   const transactionsRequestId = useRef(0)
+  const monthlyRequestId = useRef(0)
+  const debtsRequestId = useRef(0)
+  const dashboardRefreshInProgress = useRef(false)
   const [currency, setCurrency] = useState('IQD')
   const [filter, setFilter] = useState({ search: '', direction: 'all', status: 'all' })
   const [showForm, setShowForm] = useState(false)
@@ -163,6 +177,13 @@ function App() {
   const currentMonthlySummary = monthly?.month === selectedDay.slice(0, 7) ? monthly : null
   const previousDaySummary = previousSummary?.date === shiftDate(selectedDay, -1) ? previousSummary : null
   const selectedDayClosed = !currentSummary || currentSummary.isClosed
+  const dashboardActive = !showWorkers && !showAttendance && !showAdjustments && !showPayroll
+    && !showInvoice && !showDebts && !showRecurring && !showSettings
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--app-accent', accentColor)
+    document.documentElement.style.setProperty('--app-accent-ink', accentInk(accentColor))
+  }, [accentColor])
 
   function monthlyCategoryTotal(categories: string[], direction: Direction): number | null {
     if (!currentMonthlySummary) return null
@@ -172,7 +193,7 @@ function App() {
       .reduce((sum, item) => sum + item.amount, 0)
   }
 
-  async function loadTransactions(date: string) {
+  const loadTransactions = useCallback(async (date: string) => {
     const requestId = ++transactionsRequestId.current
     const previousDate = shiftDate(date, -1)
     const [response, previousResponse] = await Promise.all([
@@ -185,13 +206,14 @@ function App() {
       previousResponse.json() as Promise<Transaction[]>,
     ])
     if (requestId === transactionsRequestId.current) setTransactions([...current, ...previous])
-  }
+  }, [])
 
   async function loadSettings() {
     const response = await apiFetch(`${api}/settings`)
     if (!response.ok) throw new Error('تعذر تحميل الإعدادات المحلية')
     const settings = await response.json() as Record<string, string>
     setCurrency(settings.currency || 'IQD')
+    setAccentColor(/^#[\da-f]{6}$/i.test(settings.app_accent_color || '') ? settings.app_accent_color : defaultAccentColor)
     const rollover = settings.day_rollover_time || '00:00'
     setDayRollover(rollover)
     const currentBusinessDay = businessDateNow(rollover)
@@ -199,7 +221,7 @@ function App() {
     setSelectedDay((current) => current === firstDay.current ? currentBusinessDay : current)
   }
 
-  async function refreshSummary(date: string) {
+  const refreshSummary = useCallback(async (date: string) => {
     const requestId = ++summaryRequestId.current
     try {
       const previousDate = shiftDate(date, -1)
@@ -222,7 +244,44 @@ function App() {
     } finally {
       if (requestId === summaryRequestId.current) setSummaryLoading(false)
     }
-  }
+  }, [])
+
+  const loadMonthly = useCallback(async (month: string) => {
+    const requestId = ++monthlyRequestId.current
+    try {
+      const response = await apiFetch(`${api}/summary/monthly?month=${encodeURIComponent(month)}`)
+      const data = await response.json() as MonthlySummary & { error?: string }
+      if (!response.ok) throw new Error(data.error || 'تعذر تحميل ملخص الشهر')
+      if (requestId === monthlyRequestId.current) setMonthly(data)
+    } catch (error) {
+      if (requestId === monthlyRequestId.current) setNotice(error instanceof Error ? error.message : 'تعذر تحميل ملخص الشهر')
+    } finally {
+      if (requestId === monthlyRequestId.current) setMonthlyLoading(false)
+    }
+  }, [])
+
+  const loadDebtsTotal = useCallback(async () => {
+    const requestId = ++debtsRequestId.current
+    try {
+      const response = await apiFetch(`${api}/debts`)
+      const debtors = await response.json() as { outstanding_iqd: number }[] & { error?: string }
+      if (!response.ok) throw new Error(debtors.error || 'تعذر تحميل إجمالي الديون')
+      if (requestId === debtsRequestId.current) {
+        setDebtsTotal(debtors.reduce((sum, debtor) => sum + debtor.outstanding_iqd, 0))
+      }
+    } catch (error) {
+      if (requestId === debtsRequestId.current) setNotice(error instanceof Error ? error.message : 'تعذر تحميل إجمالي الديون')
+    }
+  }, [])
+
+  const refreshDashboard = useCallback(async (date: string) => {
+    await Promise.all([
+      loadTransactions(date).catch((error: unknown) => setNotice(error instanceof Error ? error.message : 'تعذر تحميل الحركات')),
+      refreshSummary(date),
+      loadMonthly(date.slice(0, 7)),
+      loadDebtsTotal(),
+    ])
+  }, [loadDebtsTotal, loadMonthly, loadTransactions, refreshSummary])
 
   useEffect(() => {
     void loadSettings().catch((error: unknown) => setNotice(error instanceof Error ? error.message : 'تعذر تحميل الإعدادات المحلية'))
@@ -230,7 +289,7 @@ function App() {
 
   useEffect(() => {
     void loadTransactions(selectedDay).catch((error: unknown) => setNotice(error instanceof Error ? error.message : 'تعذر تحميل الحركات'))
-  }, [selectedDay])
+  }, [loadTransactions, selectedDay])
 
   useEffect(() => {
     const timer = window.setInterval(() => setToday(businessDateNow(dayRollover)), 60_000)
@@ -239,36 +298,36 @@ function App() {
 
   useEffect(() => {
     void refreshSummary(selectedDay)
-  }, [selectedDay])
+  }, [refreshSummary, selectedDay])
 
   useEffect(() => {
-    let cancelled = false
-    apiFetch(`${api}/debts`)
-      .then(async (response) => {
-        const debtors = await response.json() as { outstanding_iqd: number }[] & { error?: string }
-        if (!response.ok) throw new Error(debtors.error || 'تعذر تحميل إجمالي الديون')
-        const total = debtors.reduce((sum, debtor) => sum + debtor.outstanding_iqd, 0)
-        if (!cancelled) setDebtsTotal(total)
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) setNotice(error instanceof Error ? error.message : 'تعذر تحميل إجمالي الديون')
-      })
-    return () => { cancelled = true }
-  }, [showDebts])
+    void loadDebtsTotal()
+  }, [loadDebtsTotal, showDebts])
 
   useEffect(() => {
-    let cancelled = false
-    const month = selectedDay.slice(0, 7)
-    apiFetch(`${api}/summary/monthly?month=${encodeURIComponent(month)}`)
-      .then(async (response) => {
-        const data = await response.json() as MonthlySummary & { error?: string }
-        if (!response.ok) throw new Error(data.error || 'تعذر تحميل ملخص الشهر')
-        if (!cancelled) setMonthly(data)
+    void loadMonthly(selectedDay.slice(0, 7))
+  }, [loadMonthly, selectedDay])
+
+  useEffect(() => {
+    if (!dashboardActive) return
+    let active = true
+    const refresh = () => {
+      if (!active || dashboardRefreshInProgress.current || document.visibilityState === 'hidden') return
+      dashboardRefreshInProgress.current = true
+      void refreshDashboard(selectedDay).finally(() => {
+        dashboardRefreshInProgress.current = false
       })
-      .catch((error: unknown) => { if (!cancelled) setNotice(error instanceof Error ? error.message : 'تعذر تحميل ملخص الشهر') })
-      .finally(() => { if (!cancelled) setMonthlyLoading(false) })
-    return () => { cancelled = true }
-  }, [selectedDay])
+    }
+    const timer = window.setInterval(refresh, 5_000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [dashboardActive, refreshDashboard, selectedDay])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -357,7 +416,7 @@ function App() {
       setNotice('تم إلغاء العملية مع حفظها في السجل')
       setPendingVoid(null)
       setSummaryLoading(true)
-      await Promise.all([loadTransactions(selectedDay), refreshSummary(selectedDay)])
+      await refreshDashboard(selectedDay)
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'تعذر إلغاء الحركة')
     }
@@ -371,7 +430,7 @@ function App() {
       if (!response.ok) throw new Error(result.error || 'تعذرت استعادة الحركة')
       setNotice('تمت استعادة الحركة الأصلية مع الاحتفاظ بسجل التدقيق')
       setSummaryLoading(true)
-      await Promise.all([loadTransactions(selectedDay), refreshSummary(selectedDay)])
+      await refreshDashboard(selectedDay)
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'تعذرت استعادة الحركة')
     }
@@ -395,7 +454,7 @@ function App() {
       setCashCount('')
       setNotice(`تم إغلاق يوم ${displayDate(selectedDay)} وحفظ لقطة الإغلاق`)
       setSummaryLoading(true)
-      await Promise.all([refreshSummary(selectedDay), loadTransactions(selectedDay)])
+      await refreshDashboard(selectedDay)
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'تعذر إغلاق اليوم')
     }
@@ -459,18 +518,20 @@ function App() {
   if (showInvoice) return <InvoiceModule onBack={() => setShowInvoice(false)} onNotice={setNotice} />
   if (showDebts) return <DebtsModule onBack={() => setShowDebts(false)} />
   if (showRecurring) return <RecurringModule onBack={() => setShowRecurring(false)} onNotice={setNotice} />
-  if (showSettings) return <Settings onBack={() => setShowSettings(false)} onNotice={setNotice} onOpenInvoice={() => { setShowSettings(false); setShowInvoice(true) }} />
+  if (showSettings) return <Settings onBack={() => setShowSettings(false)} onNotice={setNotice} onOpenInvoice={() => { setShowSettings(false); setShowInvoice(true) }} accentColor={accentColor} onAccentColorChange={setAccentColor} />
 
   return <main dir="rtl" className={isPastDay ? 'dashboard past-day' : 'dashboard'}>
     <header className="topbar">
       <div className="brand"><span className="brand-mark">T</span><div><strong>Tarish</strong><small>دفتر الحسابات المحلي</small></div></div>
-      <div className="top-actions">
+      <nav className="top-navigation" aria-label="أقسام التطبيق">
         <button type="button" className="secondary" onClick={() => setShowWorkers(true)}><UsersRound size={17} /> الموظفون والرواتب</button>
         <button type="button" className="secondary" onClick={() => setShowAttendance(true)}><ClipboardCheck size={17} /> الحضور</button>
         <button type="button" className="secondary" onClick={() => setShowAdjustments(true)}><Banknote size={17} /> التسويات والسلف</button>
         <button type="button" className="secondary" onClick={() => setShowInvoice(true)}><FileText size={17} /> الفواتير</button>
         <button type="button" className="primary" onClick={() => setShowPayroll(true)}>مسير الرواتب</button>
         <button type="button" className="secondary recurring-nav" onClick={() => setShowRecurring(true)}><Repeat2 size={16} /> المتكررة</button>
+      </nav>
+      <div className="top-actions">
         <button type="button" className="icon-button" title="الإعدادات" aria-label="الإعدادات" onClick={() => setShowSettings(true)}><Settings2 size={19} /></button>
         <button type="button" className="primary" disabled={selectedDayClosed} title={selectedDayClosed ? 'اليوم مغلق ولا يمكن إضافة حركات إليه' : undefined} onClick={() => openTransactionForm()}><Plus size={18} /> حركة جديدة</button>
       </div>
@@ -481,22 +542,12 @@ function App() {
       <div className="export-menu"><span><FileSpreadsheet size={16} /> التقارير</span><button type="button" onClick={openDailyExport}>تصدير اليوم المحدد</button></div>
     </section>
 
-    <button type="button" className="debts-shortcut" onClick={() => setShowDebts(true)}>
-      <span className="debts-shortcut-icon"><Banknote size={22} /></span>
-      <span><strong>ديون</strong><small>إضافة أسماء ومبالغ مستحقة وتسجيل التسديدات — يشمل السائقين غير المسجلين كموظفين</small></span>
-      <ArrowLeft size={18} />
-    </button>
-
-    <MonthlySection month={selectedDay.slice(0, 7)} selectedDay={selectedDay} today={today} monthly={monthly} loading={monthlyLoading || monthly?.month !== selectedDay.slice(0, 7)}
-      onMonthChange={changeMonth} onSelectDay={selectDay} />
-
-    <RecurringWidget onOpen={() => setShowRecurring(true)} onNotice={setNotice} />
-
     <section className={`daily-section ${isPastDay ? 'historical' : ''}`} aria-busy={summaryLoading}>
       <div className="daily-heading">
         <div>
           <p className="eyebrow">{isPastDay ? 'عرض تاريخي · إجماليات الشهر محفوظة' : `إجماليات شهر ${selectedDay.slice(0, 7)}`}</p>
           <h2>{isPastDay ? <>نظرة يوم {weekdayName(selectedDay)} <bdi dir="ltr">{displayDate(selectedDay)}</bdi></> : 'نظرة اليوم'}</h2>
+          <small className="live-refresh-indicator"><i /> تحديث تلقائي كل 5 ثوانٍ</small>
         </div>
         <div className="day-navigator" aria-label="التنقل بين الأيام">
           <button type="button" className="secondary" aria-label="اليوم السابق" title="اليوم السابق (←)" onClick={() => selectDay(shiftDate(selectedDay, -1))}><ArrowRight size={17} /> السابق</button>
@@ -543,6 +594,17 @@ function App() {
       </button> : null}
       {currentSummary && currentSummary.transactionCount === 0 && <p className="no-day-transactions">لا توجد حركات لهذا اليوم</p>}
     </section>
+
+    <MonthlySection month={selectedDay.slice(0, 7)} selectedDay={selectedDay} today={today} monthly={monthly} loading={monthlyLoading || monthly?.month !== selectedDay.slice(0, 7)}
+      onMonthChange={changeMonth} onSelectDay={selectDay} />
+
+    <RecurringWidget onOpen={() => setShowRecurring(true)} onNotice={setNotice} />
+
+    <button type="button" className="debts-shortcut" onClick={() => setShowDebts(true)}>
+      <span className="debts-shortcut-icon"><Banknote size={22} /></span>
+      <span><strong>ديون</strong><small>إضافة أسماء ومبالغ مستحقة وتسجيل التسديدات — يشمل السائقين غير المسجلين كموظفين</small></span>
+      <ArrowLeft size={18} />
+    </button>
 
     <section className="workspace">
       <div className="section-heading"><div><p className="eyebrow">السجل المالي</p><h2>حركات <bdi dir="ltr">{displayDate(selectedDay)}</bdi></h2></div>
@@ -597,7 +659,7 @@ function App() {
         setNotice(editingTransaction ? 'تم تعديل الحركة نفسها مع حفظ تفاصيلها السابقة في سجل التدقيق' : 'تم حفظ الحركة في قاعدة البيانات المحلية')
         setEditingTransaction(null)
         setSummaryLoading(true)
-        await Promise.all([loadTransactions(selectedDay), refreshSummary(selectedDay)])
+        await refreshDashboard(selectedDay)
       }} onError={setNotice} />}
 
     {pendingVoid !== null && <div className="modal-backdrop"><form className="modal" onSubmit={(event) => { event.preventDefault(); void confirmVoid() }}>
@@ -620,14 +682,30 @@ function MonthlySection({ month, selectedDay, today, monthly, loading, onMonthCh
   const [recurringState, setRecurringState] = useState<{ month: string; data?: RecurringMonthlySummary; error?: string }>({ month: '' })
   useEffect(() => {
     let cancelled = false
-    apiFetch(`${api}/recurring/report?month=${encodeURIComponent(month)}`)
-      .then(async (response) => {
-        const data = await response.json() as RecurringMonthlySummary & { error?: string }
-        if (!response.ok) throw new Error(data.error || 'تعذر تحميل ملخص المعاملات المتكررة')
-        if (!cancelled) setRecurringState({ month, data })
-      })
-      .catch((error: unknown) => { if (!cancelled) setRecurringState({ month, error: error instanceof Error ? error.message : 'تعذر تحميل ملخص المعاملات المتكررة' }) })
-    return () => { cancelled = true }
+    let requestId = 0
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return
+      const currentRequestId = ++requestId
+      void apiFetch(`${api}/recurring/report?month=${encodeURIComponent(month)}`)
+        .then(async (response) => {
+          const data = await response.json() as RecurringMonthlySummary & { error?: string }
+          if (!response.ok) throw new Error(data.error || 'تعذر تحميل ملخص المعاملات المتكررة')
+          if (!cancelled && currentRequestId === requestId) setRecurringState({ month, data })
+        })
+        .catch((error: unknown) => {
+          if (!cancelled && currentRequestId === requestId) setRecurringState({ month, error: error instanceof Error ? error.message : 'تعذر تحميل ملخص المعاملات المتكررة' })
+        })
+    }
+    refresh()
+    const timer = window.setInterval(refresh, 10_000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [month])
   const recurring = recurringState.month === month ? recurringState.data : undefined
   const recurringError = recurringState.month === month ? recurringState.error : undefined

@@ -9,6 +9,8 @@ Tarish Core carries the full Arabic-first AccPro accounting workflow in a local 
 - Worker profiles, attendance, payroll, adjustments, and advances
 - Recurring transactions, scheduled Telegram reports, and invoice creation/settings
 - Local SQLite storage; remote account/server mode is disabled
+- Dashboard balances, monthly cards, debt totals, transaction rows, and recurring summaries refresh automatically while the dashboard is open
+- App accent color can be selected in settings and is saved with the app settings
 
 ## Development
 

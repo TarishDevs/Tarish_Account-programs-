@@ -20,4 +20,13 @@
 .settings-reset-form label { flex: 1; }
 .settings-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .settings-actions { margin-bottom: 40px; }
+.settings-color-panel { border-inline-start: 4px solid var(--app-accent, #d6f25d); }
+.settings-color-preview { width: 38px; height: 38px; border: 4px solid color-mix(in srgb, var(--app-accent, #d6f25d), white 78%); border-radius: 12px; }
+.settings-color-options { display: flex; align-items: center; flex-wrap: wrap; gap: 15px; margin-top: 20px; }
+.settings-color-presets { display: flex; align-items: center; gap: 9px; }
+.settings-color-swatch { width: 34px; height: 34px; padding: 0; border: 3px solid white; border-radius: 50%; box-shadow: 0 0 0 1px #dce5de; }
+.settings-color-swatch.selected { box-shadow: 0 0 0 2px var(--app-accent, #d6f25d); transform: scale(1.08); }
+.settings-custom-color { display: flex; align-items: center; gap: 8px; color: #55645b; font-size: 12px; }
+.settings-custom-color input[type="color"] { width: 48px; min-height: 38px; height: 38px; padding: 3px; border: 1px solid #dfe8e1; border-radius: 8px; background: #fff; cursor: pointer; }
+.settings-color-options > .primary { margin-inline-start: auto; }
 @media (max-width: 620px) { .settings-page { padding-top: 18px; } .settings-panel { padding: 17px; } .settings-inline-form { grid-template-columns: 1fr; } .settings-account { flex-wrap: wrap; } .settings-account > span { min-width: 65%; } }

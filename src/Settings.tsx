@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { CSSProperties, FormEvent } from 'react'
 import { ArrowLeft, Cloud, HardDrive, KeyRound, Plus, RefreshCw, ShieldCheck, UserRound, UsersRound } from 'lucide-react'
 import TelegramSettings from './TelegramSettings'
 import { apiFetch, clearClientSession, getClientMode, getSelectedProfile, restartClient } from './api-client'
@@ -7,6 +7,14 @@ import './Settings.css'
 
 type Profile = { id: string; name: string; role?: 'owner' | 'staff'; initialBalance?: number }
 type Account = { id: number; username: string; active: number; role: 'owner' | 'staff' }
+const accentPresets = [
+  { name: 'ليموني', color: '#d6f25d' },
+  { name: 'أخضر', color: '#25866a' },
+  { name: 'أزرق', color: '#3978bd' },
+  { name: 'بنفسجي', color: '#8056b3' },
+  { name: 'مرجاني', color: '#d66c55' },
+  { name: 'ذهبي', color: '#c18a24' },
+]
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await apiFetch(path, init)
@@ -15,7 +23,13 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   return data
 }
 
-export default function Settings({ onBack, onNotice, onOpenInvoice }: { onBack: () => void; onNotice: (message: string) => void; onOpenInvoice?: () => void }) {
+export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor, onAccentColorChange }: {
+  onBack: () => void
+  onNotice: (message: string) => void
+  onOpenInvoice?: () => void
+  accentColor: string
+  onAccentColorChange: (color: string) => void
+}) {
   const mode = getClientMode()
   const currentProfileId = getSelectedProfile()
   const [profiles, setProfiles] = useState<Profile[]>([])
@@ -30,6 +44,8 @@ export default function Settings({ onBack, onNotice, onOpenInvoice }: { onBack: 
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [showTelegram, setShowTelegram] = useState(false)
+  const [accentDraft, setAccentDraft] = useState(accentColor)
+  const [savedAccent, setSavedAccent] = useState(accentColor)
   const [invoiceSettings, setInvoiceSettings] = useState({
     companyName: '',
     contactName: '',
@@ -62,6 +78,10 @@ export default function Settings({ onBack, onNotice, onOpenInvoice }: { onBack: 
         details: settings.invoice_details || '',
         footerNote: settings.invoice_footer_note || '',
       })
+      const currentAccent = /^#[\da-f]{6}$/i.test(settings.app_accent_color || '') ? settings.app_accent_color : '#d6f25d'
+      setAccentDraft(currentAccent)
+      setSavedAccent(currentAccent)
+      onAccentColorChange(currentAccent)
       if (mode === 'online') {
         const session = await requestJson<{ profiles: Profile[] }>('/api/auth/me')
         const membership = session.profiles.find((profile) => profile.id === currentProfileId)
@@ -74,7 +94,7 @@ export default function Settings({ onBack, onNotice, onOpenInvoice }: { onBack: 
     } finally {
       setLoading(false)
     }
-  }, [currentProfileId, mode, onNotice])
+  }, [currentProfileId, mode, onAccentColorChange, onNotice])
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void load() }, 0)
@@ -215,6 +235,24 @@ export default function Settings({ onBack, onNotice, onOpenInvoice }: { onBack: 
     }
   }
 
+  async function saveAccentColor() {
+    setBusy(true)
+    try {
+      await requestJson('/api/settings/app_accent_color', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: accentDraft }),
+      })
+      setSavedAccent(accentDraft)
+      onAccentColorChange(accentDraft)
+      onNotice('تم حفظ لون التطبيق')
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : 'تعذر حفظ لون التطبيق')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (showTelegram) return <TelegramSettings onBack={() => setShowTelegram(false)} onNotice={onNotice} />
 
   return <main dir="rtl" className="settings-page">
@@ -222,6 +260,19 @@ export default function Settings({ onBack, onNotice, onOpenInvoice }: { onBack: 
       <span className={`settings-mode ${mode}`}><i />{mode === 'online' ? <><Cloud size={15} /> متصل</> : <><HardDrive size={15} /> محلي</>}</span>
     </header>
     {loading ? <section className="settings-panel">جارٍ تحميل الإعدادات…</section> : <>
+      <section className="settings-panel settings-color-panel">
+        <div className="settings-panel-title"><div><p className="eyebrow">المظهر</p><h2>لون التطبيق</h2></div><span className="settings-color-preview" style={{ backgroundColor: accentDraft }} /></div>
+        <p className="muted">اختر لون الأزرار والعناصر البارزة. يتغير المظهر فورًا، ويُحفظ الاختيار في قاعدة البيانات المحلية.</p>
+        <div className="settings-color-options">
+          <div className="settings-color-presets" aria-label="ألوان جاهزة">
+            {accentPresets.map((preset) => <button key={preset.color} type="button" className={`settings-color-swatch${accentDraft === preset.color ? ' selected' : ''}`} aria-label={preset.name} title={preset.name} aria-pressed={accentDraft === preset.color}
+              style={{ backgroundColor: preset.color } as CSSProperties} onClick={() => { setAccentDraft(preset.color); onAccentColorChange(preset.color) }} />)}
+          </div>
+          <label className="settings-custom-color">لون مخصص<input aria-label="اختر لونًا مخصصًا" type="color" value={accentDraft} onChange={(event) => { setAccentDraft(event.target.value); onAccentColorChange(event.target.value) }} /></label>
+          <button type="button" className="primary" disabled={busy || accentDraft === savedAccent} onClick={() => void saveAccentColor()}>حفظ اللون</button>
+        </div>
+      </section>
+
       <section className="settings-panel">
         <div className="settings-panel-title"><div><p className="eyebrow">مساحة العمل</p><h2>الملفات المالية</h2></div><ShieldCheck size={20} /></div>
         <p className="muted">كل ملف مالي محفوظ في قاعدة بيانات منفصلة. الرصيد الافتتاحي يُسجل كحركة دخل ولا يُحذف من السجل.</p>

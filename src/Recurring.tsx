@@ -109,6 +109,19 @@ export function RecurringWidget({ onOpen, onNotice }: { onOpen: () => void; onNo
     })
     return () => { cancelled = true }
   }, [onNotice])
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void load()
+    }
+    const timer = window.setInterval(refresh, 10_000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [load])
   async function postNow(id: number, dueDate: string) {
     setBusy(id)
     try {
