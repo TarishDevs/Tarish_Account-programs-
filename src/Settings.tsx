@@ -290,7 +290,7 @@ export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor,
       {mode === 'online' && <>
         {owner && <section className="settings-panel">
           <div className="settings-panel-title"><div><p className="eyebrow">إدارة الوصول</p><h2>حسابات الموظفين</h2></div><UsersRound size={20} /></div>
-          <p className="muted">لكل شخص حسابه الخاص. الموظفون لديهم صلاحية المحاسبة، والمالك وحده يدير الحسابات والملفات.</p>
+          <p className="muted">للمسؤول صلاحية إدارة جميع الملفات المالية والحسابات. يُمنح كل موظف صلاحية على الملف الذي أُنشئ حسابه ضمنه.</p>
           <div className="settings-account-list">{accounts.map((account) => <div className="settings-account" key={account.id}>
             <UserRound size={18} /><span><strong>{account.username}</strong><small>{account.role === 'owner' ? 'مالك' : 'موظف'} · {account.active ? 'نشط' : 'موقوف'}</small></span>
             {account.role === 'staff' && <>

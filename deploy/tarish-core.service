@@ -1,0 +1,22 @@
+[Unit]
+Description=Tarish Core accounting API
+After=network.target
+
+[Service]
+Type=simple
+User=tarish
+Group=tarish
+WorkingDirectory=/opt/tarish-core
+EnvironmentFile=/etc/tarish-core.env
+ExecStart=/usr/bin/node /opt/tarish-core/dist-server/index.cjs
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/tarish-core
+
+[Install]
+WantedBy=multi-user.target

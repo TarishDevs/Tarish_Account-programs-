@@ -42,9 +42,16 @@ export function setLocalServerMode(): void {
   localStorage.removeItem(tokenKey)
 }
 
-export function setOnlineServerSession(token?: string): void {
+export function setOnlineServerMode(serverUrl: string): void {
+  setServerUrl(serverUrl)
   localStorage.setItem(modeKey, 'online')
-  if (token) localStorage.setItem(tokenKey, token)
+  localStorage.removeItem(tokenKey)
+  localStorage.removeItem(profileKey)
+}
+
+export function setOnlineServerSession(token: string): void {
+  localStorage.setItem(modeKey, 'online')
+  localStorage.setItem(tokenKey, token)
 }
 
 export function selectProfile(profileId: string): void {

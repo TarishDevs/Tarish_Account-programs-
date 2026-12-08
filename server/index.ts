@@ -22,12 +22,12 @@ import { createDebtsRouter } from './debts-router.js'
 import { migrateDebtsSchema } from './debts-schema.js'
 import { loadTelegramEnvironment, startTelegramService } from './telegram.js'
 import { migrateTelegramSchema } from './telegram-schema.js'
-import { authenticateSession, createAuthRouter, createProfileRouter, createUsersRouter, migrateProfileAuthSchema, type ProfileRecord } from './profile-auth.js'
+import { authenticateSession, canAccessProfile, createAuthRouter, createProfileRouter, createUsersRouter, migrateProfileAuthSchema, type ProfileRecord } from './profile-auth.js'
 import { migrateCoreData } from './migrate-core-data.js'
 
 loadTelegramEnvironment()
 const dataDirectory = process.env.TARISH_DATA_DIR || join(process.cwd(), 'data')
-const hosted = false
+const hosted = process.env.TARISH_HOSTED === '1'
 const databasePath = join(dataDirectory, 'tarish.sqlite')
 mkdirSync(dataDirectory, { recursive: true })
 
@@ -183,8 +183,9 @@ app.use('/api', (req, res, next) => {
   const profileDb = profileDbs.get(profileId)
   if (!profileDb) return res.status(404).json({ error: 'الملف المالي غير موجود أو لم يتم اختياره' })
   if (hosted) {
-    const access = identityDb.prepare('SELECT role FROM profile_members WHERE user_id = ? AND profile_id = ?').get(member?.userId ?? 0, profileId) as { role: 'owner' | 'staff' } | undefined
-    if (!access) return res.status(403).json({ error: 'ليس لديك صلاحية الوصول إلى هذا الملف المالي' })
+    if (!member || !canAccessProfile(identityDb, member.userId, profileId)) {
+      return res.status(403).json({ error: 'ليس لديك صلاحية الوصول إلى هذا الملف المالي' })
+    }
     requestDatabase.run({ db: profileDb, profileId }, next)
   } else {
     requestDatabase.run({ db: profileDb, profileId }, next)

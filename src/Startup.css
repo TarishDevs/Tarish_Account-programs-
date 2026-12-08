@@ -6,6 +6,7 @@
 .startup-brand small { color: #7d8983; font-size: 11px; }
 .startup-card h1 { margin: 0; font-size: clamp(26px, 5vw, 36px); }
 .startup-card form { margin-top: 24px; }
+.startup-form { display: grid; gap: 3px; }
 .startup-card label { display: flex; flex-direction: column; gap: 7px; margin-bottom: 15px; color: #55645b; font-size: 12px; }
 .startup-card input { min-height: 42px; width: 100%; padding: 9px 11px; border: 1px solid #dfe8e1; border-radius: 6px; background: #fbfcfb; color: #283a33; }
 .startup-card input:focus { outline: 2px solid #cde0d1; border-color: #7da891; }
@@ -20,6 +21,7 @@
 .startup-profile small { color: #79867e; font-size: 11px; font-weight: 400; }
 .startup-hint { display: flex; align-items: center; gap: 7px; color: #66786d; font-size: 12px; }
 .startup-actions { display: flex; justify-content: flex-start; gap: 10px; margin-top: 22px; }
+.startup-actions .primary { display: inline-flex; align-items: center; gap: 8px; }
 .startup-notice { margin: 20px 0 0; color: #a23c27; font-size: 13px; }
 .startup-card button:disabled { opacity: .6; cursor: wait; }
 @media (max-width: 480px) { .startup-page { padding: 12px; } .startup-card { padding: 24px 18px; } .startup-brand { margin-bottom: 30px; } .startup-actions { flex-wrap: wrap; } }

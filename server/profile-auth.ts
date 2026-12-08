@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite'
 
 export type ProfileRecord = { id: string; name: string; database_file: string; initial_balance: number; created_at: string }
 export type ProfileMember = { id: string; name: string; role: 'owner' | 'staff' }
-export type AuthenticatedMember = { userId: number; username: string; role: 'owner' | 'staff'; profileId: string }
+export type AuthenticatedMember = { userId: number; username: string; isAdmin: boolean }
 
 const SESSION_LIFETIME_MS = 12 * 60 * 60 * 1000
 const dummyPasswordHash = hashPassword(randomBytes(32).toString('hex'))
@@ -43,6 +43,8 @@ export function migrateProfileAuthSchema(db: DatabaseSync): void {
     );
     CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions(expires_at);
   `)
+  const userColumns = new Set((db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((column) => column.name))
+  if (!userColumns.has('is_admin')) db.exec('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0 CHECK(is_admin IN (0, 1))')
 }
 
 export function hashPassword(password: string): string {
@@ -69,9 +71,25 @@ function validCredentials(username: unknown, password: unknown): boolean {
 }
 
 function profilesFor(db: DatabaseSync, userId: number): ProfileMember[] {
+  const user = db.prepare('SELECT is_admin FROM users WHERE id = ? AND active = 1').get(userId) as { is_admin: number } | undefined
+  if (user?.is_admin) {
+    return db.prepare(`SELECT id, name, 'owner' AS role FROM profiles ORDER BY name COLLATE NOCASE`).all() as ProfileMember[]
+  }
   return db.prepare(`SELECT p.id, p.name, m.role FROM profile_members m
     JOIN profiles p ON p.id = m.profile_id JOIN users u ON u.id = m.user_id
     WHERE m.user_id = ? AND u.active = 1 ORDER BY p.name COLLATE NOCASE`).all(userId) as ProfileMember[]
+}
+
+export function canAccessProfile(db: DatabaseSync, userId: number, profileId: string): boolean {
+  const user = db.prepare('SELECT is_admin FROM users WHERE id = ? AND active = 1').get(userId) as { is_admin: number } | undefined
+  if (user?.is_admin) return true
+  return Boolean(db.prepare('SELECT 1 FROM profile_members WHERE user_id = ? AND profile_id = ?').get(userId, profileId))
+}
+
+export function canManageProfile(db: DatabaseSync, userId: number, profileId: string): boolean {
+  const user = db.prepare('SELECT is_admin FROM users WHERE id = ? AND active = 1').get(userId) as { is_admin: number } | undefined
+  if (user?.is_admin) return true
+  return Boolean(db.prepare("SELECT 1 FROM profile_members WHERE user_id = ? AND profile_id = ? AND role = 'owner'").get(userId, profileId))
 }
 
 function createSession(db: DatabaseSync, userId: number): string {
@@ -89,7 +107,12 @@ export function createAuthRouter(db: DatabaseSync, createProfile: (name: string,
 
   router.get('/status', (_req, res) => {
     const result = db.prepare('SELECT COUNT(*) AS count FROM users').get() as { count: number }
-    return res.json({ setupRequired: result.count === 0, setupSecretConfigured: Boolean(setupSecret && setupSecret.length >= 32) })
+    const profiles = db.prepare('SELECT COUNT(*) AS count FROM profiles').get() as { count: number }
+    return res.json({
+      setupRequired: result.count === 0,
+      setupSecretConfigured: Boolean(setupSecret && setupSecret.length >= 32),
+      existingProfileCount: profiles.count,
+    })
   })
 
   router.post('/setup', (req, res) => {
@@ -106,21 +129,28 @@ export function createAuthRouter(db: DatabaseSync, createProfile: (name: string,
     if (typeof username !== 'string' || typeof password !== 'string' || !validCredentials(username, password)) {
       return res.status(400).json({ error: 'اسم المستخدم من 3 إلى 40 حرفًا، وكلمة المرور 12 حرفًا على الأقل' })
     }
-    if (typeof profileName !== 'string' || !profileName.trim() || profileName.trim().length > 80) {
+    const existingProfile = db.prepare('SELECT id FROM profiles ORDER BY created_at, id LIMIT 1').get() as { id: string } | undefined
+    if (!existingProfile && (typeof profileName !== 'string' || !profileName.trim() || profileName.trim().length > 80)) {
       return res.status(400).json({ error: 'أدخل اسمًا صحيحًا للملف المالي' })
     }
-    if (!Number.isSafeInteger(initialBalance) || (initialBalance as number) < 0) {
+    if (!existingProfile && (!Number.isSafeInteger(initialBalance) || (initialBalance as number) < 0)) {
       return res.status(400).json({ error: 'الرصيد الافتتاحي يجب أن يكون عددًا صحيحًا موجبًا أو صفرًا' })
     }
     try {
-      const profile = createProfile(profileName.trim(), initialBalance as number)
+      const profile = existingProfile
+        ? db.prepare('SELECT id, name, database_file, initial_balance, created_at FROM profiles WHERE id = ?').get(existingProfile.id) as ProfileRecord
+        : createProfile((profileName as string).trim(), initialBalance as number)
       db.exec('BEGIN IMMEDIATE')
       try {
-        const user = db.prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)').run(username, hashPassword(password))
+        const user = db.prepare('INSERT INTO users (username, password_hash, is_admin) VALUES (?, ?, 1)').run(username, hashPassword(password))
         db.prepare("INSERT INTO profile_members (user_id, profile_id, role) VALUES (?, ?, 'owner')").run(user.lastInsertRowid, profile.id)
         const token = createSession(db, Number(user.lastInsertRowid))
         db.exec('COMMIT')
-        return res.status(201).json({ token, user: { id: Number(user.lastInsertRowid), username, role: 'owner' }, profiles: [profile] })
+        return res.status(201).json({
+          token,
+          user: { id: Number(user.lastInsertRowid), username, role: 'owner', isAdmin: true },
+          profiles: profilesFor(db, Number(user.lastInsertRowid)),
+        })
       } catch (error) {
         db.exec('ROLLBACK')
         throw error
@@ -136,7 +166,7 @@ export function createAuthRouter(db: DatabaseSync, createProfile: (name: string,
     if (attempt && attempt.blockedUntil > Date.now()) return res.status(429).json({ error: 'محاولات كثيرة؛ حاول بعد 15 دقيقة' })
     const username = typeof req.body.username === 'string' ? req.body.username : ''
     const password = typeof req.body.password === 'string' ? req.body.password : ''
-    const user = db.prepare('SELECT id, username, password_hash FROM users WHERE username = ? AND active = 1').get(username) as { id: number; username: string; password_hash: string } | undefined
+    const user = db.prepare('SELECT id, username, password_hash, is_admin FROM users WHERE username = ? AND active = 1').get(username) as { id: number; username: string; password_hash: string; is_admin: number } | undefined
     const passwordMatches = verifyPassword(password, user?.password_hash ?? dummyPasswordHash)
     if (!user || !passwordMatches) {
       const failures = (attempt?.failures ?? 0) + 1
@@ -145,13 +175,20 @@ export function createAuthRouter(db: DatabaseSync, createProfile: (name: string,
     }
     attempts.delete(client)
     const token = createSession(db, user.id)
-    return res.json({ token, user: { id: user.id, username: user.username }, profiles: profilesFor(db, user.id) })
+    return res.json({
+      token,
+      user: { id: user.id, username: user.username, isAdmin: Boolean(user.is_admin) },
+      profiles: profilesFor(db, user.id),
+    })
   })
 
   router.get('/me', (req, res) => {
     const auth = authenticateSession(db, req.header('authorization'))
     if (!auth) return res.status(401).json({ error: 'انتهت الجلسة؛ سجّل الدخول مجددًا' })
-    return res.json({ user: { id: auth.userId, username: auth.username }, profiles: profilesFor(db, auth.userId) })
+    return res.json({
+      user: { id: auth.userId, username: auth.username, isAdmin: auth.isAdmin },
+      profiles: profilesFor(db, auth.userId),
+    })
   })
 
   router.post('/logout', (req, res) => {
@@ -183,12 +220,13 @@ export function createAuthRouter(db: DatabaseSync, createProfile: (name: string,
   return router
 }
 
-export function authenticateSession(db: DatabaseSync, authorization: string | undefined): Omit<AuthenticatedMember, 'role' | 'profileId'> | null {
+export function authenticateSession(db: DatabaseSync, authorization: string | undefined): AuthenticatedMember | null {
   const token = bearerToken(authorization)
   if (!token) return null
-  const row = db.prepare(`SELECT s.user_id AS userId, u.username FROM sessions s JOIN users u ON u.id = s.user_id
-    WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1`).get(hashToken(token), new Date().toISOString()) as { userId: number; username: string } | undefined
-  return row ?? null
+  const row = db.prepare(`SELECT s.user_id AS userId, u.username, u.is_admin AS isAdmin FROM sessions s JOIN users u ON u.id = s.user_id
+    WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1`).get(hashToken(token), new Date().toISOString()) as { userId: number; username: string; isAdmin: number } | undefined
+  if (row) return { ...row, isAdmin: Boolean(row.isAdmin) }
+  return null
 }
 
 function bearerToken(authorization: string | undefined): string | null {
@@ -218,10 +256,9 @@ export function createProfileRouter(
       const auth = authenticateSession(identityDb, req.header('authorization'))
       if (!auth) return res.status(401).json({ error: 'سجّل الدخول لإنشاء ملف مالي' })
       const currentProfileId = req.header('x-tarish-profile')
-      const membership = currentProfileId
-        ? identityDb.prepare("SELECT role FROM profile_members WHERE user_id = ? AND profile_id = ?").get(auth.userId, currentProfileId) as { role: string } | undefined
-        : undefined
-      if (membership?.role !== 'owner') return res.status(403).json({ error: 'إدارة الملفات المالية متاحة للمالك فقط' })
+      if (!auth.isAdmin && (!currentProfileId || !canManageProfile(identityDb, auth.userId, currentProfileId))) {
+        return res.status(403).json({ error: 'إدارة الملفات المالية متاحة للمالك فقط' })
+      }
       ownerId = auth.userId
     }
     const { name, initialBalance } = req.body as Record<string, unknown>
@@ -246,8 +283,7 @@ export function createUsersRouter(identityDb: DatabaseSync): Router {
     const auth = authenticateSession(identityDb, req.header('authorization'))
     const profileId = req.header('x-tarish-profile')
     if (!auth || !profileId) return res.status(401).json({ error: 'سجّل الدخول واختر ملفًا ماليًا' })
-    const owner = identityDb.prepare("SELECT 1 FROM profile_members WHERE user_id = ? AND profile_id = ? AND role = 'owner'").get(auth.userId, profileId)
-    if (!owner) return res.status(403).json({ error: 'إدارة المستخدمين متاحة للمالك فقط' })
+    if (!canManageProfile(identityDb, auth.userId, profileId)) return res.status(403).json({ error: 'إدارة المستخدمين متاحة للمالك فقط' })
     const users = identityDb.prepare(`SELECT u.id, u.username, u.active, m.role FROM profile_members m
       JOIN users u ON u.id = m.user_id WHERE m.profile_id = ? ORDER BY m.role, u.username COLLATE NOCASE`).all(profileId)
     return res.json(users)
@@ -257,8 +293,7 @@ export function createUsersRouter(identityDb: DatabaseSync): Router {
     const auth = authenticateSession(identityDb, req.header('authorization'))
     const profileId = req.header('x-tarish-profile')
     if (!auth || !profileId) return res.status(401).json({ error: 'سجّل الدخول واختر ملفًا ماليًا' })
-    const owner = identityDb.prepare("SELECT 1 FROM profile_members WHERE user_id = ? AND profile_id = ? AND role = 'owner'").get(auth.userId, profileId)
-    if (!owner) return res.status(403).json({ error: 'إدارة المستخدمين متاحة للمالك فقط' })
+    if (!canManageProfile(identityDb, auth.userId, profileId)) return res.status(403).json({ error: 'إدارة المستخدمين متاحة للمالك فقط' })
     const { username, password } = req.body as Record<string, unknown>
     if (typeof username !== 'string' || typeof password !== 'string' || !validCredentials(username, password)) {
       return res.status(400).json({ error: 'اسم المستخدم من 3 إلى 40 حرفًا، وكلمة المرور 12 حرفًا على الأقل' })
@@ -279,8 +314,7 @@ export function createUsersRouter(identityDb: DatabaseSync): Router {
     const auth = authenticateSession(identityDb, req.header('authorization'))
     const profileId = req.header('x-tarish-profile')
     if (!auth || !profileId) return res.status(401).json({ error: 'سجّل الدخول واختر ملفًا ماليًا' })
-    const owner = identityDb.prepare("SELECT 1 FROM profile_members WHERE user_id = ? AND profile_id = ? AND role = 'owner'").get(auth.userId, profileId)
-    if (!owner) return res.status(403).json({ error: 'إدارة المستخدمين متاحة للمالك فقط' })
+    if (!canManageProfile(identityDb, auth.userId, profileId)) return res.status(403).json({ error: 'إدارة المستخدمين متاحة للمالك فقط' })
     const userId = Number(req.params.id)
     const password = req.body.password
     if (!Number.isSafeInteger(userId) || userId <= 0 || userId === auth.userId) return res.status(400).json({ error: 'اختر مستخدمًا آخر صالحًا' })
@@ -304,8 +338,7 @@ export function createUsersRouter(identityDb: DatabaseSync): Router {
     const auth = authenticateSession(identityDb, req.header('authorization'))
     const profileId = req.header('x-tarish-profile')
     if (!auth || !profileId) return res.status(401).json({ error: 'سجّل الدخول واختر ملفًا ماليًا' })
-    const owner = identityDb.prepare("SELECT 1 FROM profile_members WHERE user_id = ? AND profile_id = ? AND role = 'owner'").get(auth.userId, profileId)
-    if (!owner) return res.status(403).json({ error: 'إدارة المستخدمين متاحة للمالك فقط' })
+    if (!canManageProfile(identityDb, auth.userId, profileId)) return res.status(403).json({ error: 'إدارة المستخدمين متاحة للمالك فقط' })
     const userId = Number(req.params.id)
     if (!Number.isSafeInteger(userId) || userId <= 0 || userId === auth.userId || typeof req.body.active !== 'boolean') {
       return res.status(400).json({ error: 'تعذر تغيير حالة المستخدم' })
