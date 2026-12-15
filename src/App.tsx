@@ -81,6 +81,9 @@ type RecurringMonthlySummary = {
 
 const api = '/api'
 const defaultAccentColor = '#d6f25d'
+function defaultTextColor(): string {
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? '#e5ece7' : '#17211f'
+}
 const transactionCategories = ['التأمينات', 'شحن محفظة', 'استرجاع تأمينات', 'سعر طلب', 'أخرى']
 const categoryDirections: Record<string, Direction> = {
   التأمينات: 'in',
@@ -131,6 +134,7 @@ function App() {
   const [today, setToday] = useState(initialToday)
   const [dayRollover, setDayRollover] = useState('00:00')
   const [accentColor, setAccentColor] = useState(defaultAccentColor)
+  const [textColor, setTextColor] = useState(defaultTextColor)
   const [selectedDay, setSelectedDay] = useState(initialToday)
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [summary, setSummary] = useState<DailySummary | null>(null)
@@ -185,6 +189,10 @@ function App() {
     document.documentElement.style.setProperty('--app-accent-ink', accentInk(accentColor))
   }, [accentColor])
 
+  useEffect(() => {
+    document.documentElement.style.setProperty('--app-text-color', textColor)
+  }, [textColor])
+
   function monthlyCategoryTotal(categories: string[], direction: Direction): number | null {
     if (!currentMonthlySummary) return null
     const categorySet = new Set(categories)
@@ -214,6 +222,7 @@ function App() {
     const settings = await response.json() as Record<string, string>
     setCurrency(settings.currency || 'IQD')
     setAccentColor(/^#[\da-f]{6}$/i.test(settings.app_accent_color || '') ? settings.app_accent_color : defaultAccentColor)
+    setTextColor(/^#[\da-f]{6}$/i.test(settings.app_text_color || '') ? settings.app_text_color : defaultTextColor())
     const rollover = settings.day_rollover_time || '00:00'
     setDayRollover(rollover)
     const currentBusinessDay = businessDateNow(rollover)
@@ -518,7 +527,7 @@ function App() {
   if (showInvoice) return <InvoiceModule onBack={() => setShowInvoice(false)} onNotice={setNotice} />
   if (showDebts) return <DebtsModule onBack={() => setShowDebts(false)} />
   if (showRecurring) return <RecurringModule onBack={() => setShowRecurring(false)} onNotice={setNotice} />
-  if (showSettings) return <Settings onBack={() => setShowSettings(false)} onNotice={setNotice} onOpenInvoice={() => { setShowSettings(false); setShowInvoice(true) }} accentColor={accentColor} onAccentColorChange={setAccentColor} />
+  if (showSettings) return <Settings onBack={() => setShowSettings(false)} onNotice={setNotice} onOpenInvoice={() => { setShowSettings(false); setShowInvoice(true) }} accentColor={accentColor} onAccentColorChange={setAccentColor} textColor={textColor} onTextColorChange={setTextColor} />
 
   return <main dir="rtl" className={isPastDay ? 'dashboard past-day' : 'dashboard'}>
     <header className="topbar">
