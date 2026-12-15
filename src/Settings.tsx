@@ -23,12 +23,14 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   return data
 }
 
-export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor, onAccentColorChange }: {
+export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor, onAccentColorChange, textColor, onTextColorChange }: {
   onBack: () => void
   onNotice: (message: string) => void
   onOpenInvoice?: () => void
   accentColor: string
   onAccentColorChange: (color: string) => void
+  textColor: string
+  onTextColorChange: (color: string) => void
 }) {
   const mode = getClientMode()
   const currentProfileId = getSelectedProfile()
@@ -46,6 +48,8 @@ export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor,
   const [showTelegram, setShowTelegram] = useState(false)
   const [accentDraft, setAccentDraft] = useState(accentColor)
   const [savedAccent, setSavedAccent] = useState(accentColor)
+  const [textColorDraft, setTextColorDraft] = useState(textColor)
+  const [savedTextColor, setSavedTextColor] = useState(textColor)
   const [invoiceSettings, setInvoiceSettings] = useState({
     companyName: '',
     contactName: '',
@@ -82,6 +86,11 @@ export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor,
       setAccentDraft(currentAccent)
       setSavedAccent(currentAccent)
       onAccentColorChange(currentAccent)
+      const defaultTextColor = window.matchMedia('(prefers-color-scheme: dark)').matches ? '#e5ece7' : '#17211f'
+      const currentTextColor = /^#[\da-f]{6}$/i.test(settings.app_text_color || '') ? settings.app_text_color : defaultTextColor
+      setTextColorDraft(currentTextColor)
+      setSavedTextColor(currentTextColor)
+      onTextColorChange(currentTextColor)
       if (mode === 'online') {
         const session = await requestJson<{ profiles: Profile[] }>('/api/auth/me')
         const membership = session.profiles.find((profile) => profile.id === currentProfileId)
@@ -94,7 +103,7 @@ export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor,
     } finally {
       setLoading(false)
     }
-  }, [currentProfileId, mode, onAccentColorChange, onNotice])
+  }, [currentProfileId, mode, onAccentColorChange, onNotice, onTextColorChange])
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void load() }, 0)
@@ -253,6 +262,24 @@ export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor,
     }
   }
 
+  async function saveTextColor() {
+    setBusy(true)
+    try {
+      await requestJson('/api/settings/app_text_color', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: textColorDraft }),
+      })
+      setSavedTextColor(textColorDraft)
+      onTextColorChange(textColorDraft)
+      onNotice('تم حفظ لون النص')
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : 'تعذر حفظ لون النص')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (showTelegram) return <TelegramSettings onBack={() => setShowTelegram(false)} onNotice={onNotice} />
 
   return <main dir="rtl" className="settings-page">
@@ -270,6 +297,14 @@ export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor,
           </div>
           <label className="settings-custom-color">لون مخصص<input aria-label="اختر لونًا مخصصًا" type="color" value={accentDraft} onChange={(event) => { setAccentDraft(event.target.value); onAccentColorChange(event.target.value) }} /></label>
           <button type="button" className="primary" disabled={busy || accentDraft === savedAccent} onClick={() => void saveAccentColor()}>حفظ اللون</button>
+        </div>
+      </section>
+      <section className="settings-panel settings-color-panel">
+        <div className="settings-panel-title"><div><p className="eyebrow">المظهر</p><h2>لون النص</h2></div><span className="settings-color-preview" style={{ backgroundColor: textColorDraft }} /></div>
+        <p className="muted">غيّر لون النص الأساسي في التطبيق. يظهر التغيير فورًا، ويُحفظ عند الضغط على زر الحفظ.</p>
+        <div className="settings-color-options">
+          <label className="settings-custom-color">اختر لون النص<input aria-label="اختر لون النص" type="color" value={textColorDraft} onChange={(event) => { setTextColorDraft(event.target.value); onTextColorChange(event.target.value) }} /></label>
+          <button type="button" className="primary" disabled={busy || textColorDraft === savedTextColor} onClick={() => void saveTextColor()}>حفظ لون النص</button>
         </div>
       </section>
 
