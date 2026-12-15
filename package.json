@@ -46,6 +46,9 @@
     "xlsx": "^0.18.5"
   },
   "build": {
+    "directories": {
+      "output": "installer-output"
+    },
     "appId": "com.tarish.core",
     "productName": "Tarish Core",
     "files": [
