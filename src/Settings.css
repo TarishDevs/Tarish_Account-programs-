@@ -5,8 +5,8 @@
 .settings-mode i { width: 7px; height: 7px; border-radius: 50%; background: #8d9a91; }
 .settings-mode.online i { background: #23855e; }
 .settings-panel { margin-top: 20px; padding: 24px; background: white; border: 1px solid #e1e9e2; border-radius: 10px; }
-.settings-panel-title { display: flex; align-items: center; justify-content: space-between; color: #567566; }
-.settings-panel-title h2 { color: #253931; }
+.settings-panel-title { display: flex; align-items: center; justify-content: space-between; color: var(--app-text-color, #17211f); }
+.settings-panel-title h2 { color: inherit; }
 .settings-profile-list, .settings-account-list { display: grid; gap: 8px; margin-top: 18px; }
 .settings-profile, .settings-account { display: flex; align-items: center; gap: 12px; padding: 12px; background: #f8faf8; border: 1px solid #e8eee9; border-radius: 7px; }
 .settings-profile > span, .settings-account > span { display: flex; flex: 1; flex-direction: column; gap: 2px; }
