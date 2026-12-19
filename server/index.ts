@@ -22,7 +22,7 @@ import { createDebtsRouter } from './debts-router.js'
 import { migrateDebtsSchema } from './debts-schema.js'
 import { loadTelegramEnvironment, startTelegramService } from './telegram.js'
 import { migrateTelegramSchema } from './telegram-schema.js'
-import { authenticateSession, canAccessProfile, createAuthRouter, createProfileRouter, createUsersRouter, migrateProfileAuthSchema, type ProfileRecord } from './profile-auth.js'
+import { authenticateSession, canAccessProfile, createAuthRouter, createProfileRouter, createUsersRouter, migrateProfileAuthSchema, type LoginAttemptStore, type ProfileRecord } from './profile-auth.js'
 import { migrateCoreData } from './migrate-core-data.js'
 
 loadTelegramEnvironment()
@@ -173,9 +173,10 @@ app.use(cors({ origin: (origin, callback) => {
 } }))
 app.use(express.json())
 app.get('/api/instance', (_req, res) => res.json({ hosted }))
-app.use('/api/auth', createAuthRouter(identityDb, createProfile))
+const loginAttempts: LoginAttemptStore = new Map()
+app.use('/api/auth', createAuthRouter(identityDb, createProfile, loginAttempts))
 app.use('/api/profiles', createProfileRouter(identityDb, hosted, createProfile))
-if (hosted) app.use('/api/users', createUsersRouter(identityDb))
+if (hosted) app.use('/api/users', createUsersRouter(identityDb, loginAttempts))
 app.use('/api', (req, res, next) => {
   const member = hosted ? authenticateSession(identityDb, req.header('authorization')) : null
   if (hosted && !member) return res.status(401).json({ error: 'سجّل الدخول للمتابعة' })

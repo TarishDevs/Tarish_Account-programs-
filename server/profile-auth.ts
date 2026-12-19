@@ -5,9 +5,22 @@ import type { DatabaseSync } from 'node:sqlite'
 export type ProfileRecord = { id: string; name: string; database_file: string; initial_balance: number; created_at: string }
 export type ProfileMember = { id: string; name: string; role: 'owner' | 'staff' }
 export type AuthenticatedMember = { userId: number; username: string; isAdmin: boolean }
+export type LoginAttemptStore = Map<string, { failures: number; blockedUntil: number }>
 
 const SESSION_LIFETIME_MS = 12 * 60 * 60 * 1000
+const LOGIN_LOCK_DURATION_MS = 60 * 1000
 const dummyPasswordHash = hashPassword(randomBytes(32).toString('hex'))
+
+function loginAttemptKey(client: string, username: string): string {
+  return `${client}\0${username.toLowerCase()}`
+}
+
+function clearLoginAttempts(attempts: LoginAttemptStore, username: string): void {
+  const suffix = `\0${username.toLowerCase()}`
+  for (const key of attempts.keys()) {
+    if (key.endsWith(suffix)) attempts.delete(key)
+  }
+}
 
 export function migrateProfileAuthSchema(db: DatabaseSync): void {
   db.exec(`
@@ -100,9 +113,8 @@ function createSession(db: DatabaseSync, userId: number): string {
   return token
 }
 
-export function createAuthRouter(db: DatabaseSync, createProfile: (name: string, initialBalance: number) => ProfileRecord): Router {
+export function createAuthRouter(db: DatabaseSync, createProfile: (name: string, initialBalance: number) => ProfileRecord, attempts: LoginAttemptStore = new Map()): Router {
   const router = Router()
-  const attempts = new Map<string, { failures: number; blockedUntil: number }>()
   const setupSecret = process.env.TARISH_SETUP_SECRET
 
   router.get('/status', (_req, res) => {
@@ -162,18 +174,23 @@ export function createAuthRouter(db: DatabaseSync, createProfile: (name: string,
 
   router.post('/login', (req, res) => {
     const client = req.ip || 'unknown'
-    const attempt = attempts.get(client)
-    if (attempt && attempt.blockedUntil > Date.now()) return res.status(429).json({ error: 'محاولات كثيرة؛ حاول بعد 15 دقيقة' })
     const username = typeof req.body.username === 'string' ? req.body.username : ''
+    const key = loginAttemptKey(client, username)
+    let attempt = attempts.get(key)
+    if (attempt && attempt.blockedUntil > Date.now()) return res.status(429).json({ error: 'محاولات كثيرة؛ حاول بعد دقيقة' })
+    if (attempt?.blockedUntil) {
+      attempts.delete(key)
+      attempt = undefined
+    }
     const password = typeof req.body.password === 'string' ? req.body.password : ''
     const user = db.prepare('SELECT id, username, password_hash, is_admin FROM users WHERE username = ? AND active = 1').get(username) as { id: number; username: string; password_hash: string; is_admin: number } | undefined
     const passwordMatches = verifyPassword(password, user?.password_hash ?? dummyPasswordHash)
     if (!user || !passwordMatches) {
       const failures = (attempt?.failures ?? 0) + 1
-      attempts.set(client, { failures, blockedUntil: failures >= 5 ? Date.now() + 15 * 60 * 1000 : 0 })
-      return res.status(failures >= 5 ? 429 : 401).json({ error: failures >= 5 ? 'محاولات كثيرة؛ حاول بعد 15 دقيقة' : 'اسم المستخدم أو كلمة المرور غير صحيحة' })
+      attempts.set(key, { failures, blockedUntil: failures >= 5 ? Date.now() + LOGIN_LOCK_DURATION_MS : 0 })
+      return res.status(failures >= 5 ? 429 : 401).json({ error: failures >= 5 ? 'محاولات كثيرة؛ حاول بعد دقيقة' : 'اسم المستخدم أو كلمة المرور غير صحيحة' })
     }
-    attempts.delete(client)
+    attempts.delete(key)
     const token = createSession(db, user.id)
     return res.json({
       token,
@@ -210,6 +227,7 @@ export function createAuthRouter(db: DatabaseSync, createProfile: (name: string,
       db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), auth.userId)
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(auth.userId)
       db.exec('COMMIT')
+      clearLoginAttempts(attempts, auth.username)
       return res.json({ success: true })
     } catch (error) {
       db.exec('ROLLBACK')
@@ -276,7 +294,7 @@ export function createProfileRouter(
   return router
 }
 
-export function createUsersRouter(identityDb: DatabaseSync): Router {
+export function createUsersRouter(identityDb: DatabaseSync, attempts: LoginAttemptStore = new Map()): Router {
   const router = Router()
 
   router.get('/', (req, res) => {
@@ -319,7 +337,8 @@ export function createUsersRouter(identityDb: DatabaseSync): Router {
     const password = req.body.password
     if (!Number.isSafeInteger(userId) || userId <= 0 || userId === auth.userId) return res.status(400).json({ error: 'اختر مستخدمًا آخر صالحًا' })
     if (typeof password !== 'string' || password.length < 12 || password.length > 256) return res.status(400).json({ error: 'كلمة المرور يجب أن تكون 12 حرفًا على الأقل' })
-    const member = identityDb.prepare('SELECT role FROM profile_members WHERE user_id = ? AND profile_id = ?').get(userId, profileId) as { role: string } | undefined
+    const member = identityDb.prepare(`SELECT m.role, u.username FROM profile_members m
+      JOIN users u ON u.id = m.user_id WHERE m.user_id = ? AND m.profile_id = ?`).get(userId, profileId) as { role: string; username: string } | undefined
     if (!member) return res.status(404).json({ error: 'المستخدم غير موجود في هذا الملف المالي' })
     if (member.role === 'owner') return res.status(403).json({ error: 'لا يمكن تغيير كلمة مرور مالك آخر' })
     identityDb.exec('BEGIN IMMEDIATE')
@@ -327,6 +346,7 @@ export function createUsersRouter(identityDb: DatabaseSync): Router {
       identityDb.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), userId)
       identityDb.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId)
       identityDb.exec('COMMIT')
+      clearLoginAttempts(attempts, member.username)
       return res.json({ success: true })
     } catch (error) {
       identityDb.exec('ROLLBACK')

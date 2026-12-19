@@ -2,18 +2,20 @@ import express from 'express'
 import { DatabaseSync } from 'node:sqlite'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { canAccessProfile, createAuthRouter, createProfileRouter, createUsersRouter, migrateProfileAuthSchema, type ProfileRecord } from './profile-auth.js'
+import { canAccessProfile, createAuthRouter, createProfileRouter, createUsersRouter, migrateProfileAuthSchema, type LoginAttemptStore, type ProfileRecord } from './profile-auth.js'
 
 let db: DatabaseSync
 let server: ReturnType<ReturnType<typeof express>['listen']>
 let baseUrl: string
 let nextProfile = 0
 let previousSetupSecret: string | undefined
+let loginAttempts: LoginAttemptStore
 
 beforeEach(async () => {
   previousSetupSecret = process.env.TARISH_SETUP_SECRET
   process.env.TARISH_SETUP_SECRET = 'test-only-bootstrap-secret-at-least-32'
   nextProfile = 0
+  loginAttempts = new Map()
   db = new DatabaseSync(':memory:')
   migrateProfileAuthSchema(db)
   const app = express()
@@ -26,9 +28,9 @@ beforeEach(async () => {
       .run(id, name, databaseFile, initialBalance)
     return { id, name, database_file: databaseFile, initial_balance: initialBalance, created_at: new Date().toISOString() }
   }
-  app.use('/api/auth', createAuthRouter(db, createProfile))
+  app.use('/api/auth', createAuthRouter(db, createProfile, loginAttempts))
   app.use('/api/profiles', createProfileRouter(db, true, createProfile))
-  app.use('/api/users', createUsersRouter(db))
+  app.use('/api/users', createUsersRouter(db, loginAttempts))
   await new Promise<void>((resolve) => { server = app.listen(0, '127.0.0.1', resolve) })
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`
 })
@@ -166,6 +168,18 @@ describe('hosted profile authentication', () => {
       method: 'POST',
       body: { username: 'staff-user', password: 'staff-password-1234' },
     })
+    for (let failure = 0; failure < 5; failure += 1) {
+      const failedLogin = await request('/auth/login', {
+        method: 'POST',
+        body: { username: 'staff-user', password: 'incorrect-password' },
+      })
+      expect(failedLogin.response.status).toBe(failure === 4 ? 429 : 401)
+    }
+    const ownerLogin = await request('/auth/login', {
+      method: 'POST',
+      body: { username: 'owner', password: 'a-very-secure-test-password' },
+    })
+    expect(ownerLogin.response.status).toBe(200)
     const reset = await request(`/users/${staff.data.id}/password`, {
       method: 'PUT',
       token: owner.data.token,
@@ -180,5 +194,61 @@ describe('hosted profile authentication', () => {
       body: { username: 'staff-user', password: 'new-staff-password-1234' },
     })
     expect(newLogin.response.status).toBe(200)
+  })
+
+  it('clears the login lock after changing the current users password', async () => {
+    const owner = await createOwner()
+    for (let failure = 0; failure < 5; failure += 1) {
+      const failedLogin = await request('/auth/login', {
+        method: 'POST',
+        body: { username: 'owner', password: 'incorrect-password' },
+      })
+      expect(failedLogin.response.status).toBe(failure === 4 ? 429 : 401)
+    }
+
+    const change = await request('/auth/password', {
+      method: 'POST',
+      token: owner.data.token,
+      body: { currentPassword: 'a-very-secure-test-password', password: 'a-different-secure-password' },
+    })
+    expect(change.response.status).toBe(200)
+    const login = await request('/auth/login', {
+      method: 'POST',
+      body: { username: 'owner', password: 'a-different-secure-password' },
+    })
+    expect(login.response.status).toBe(200)
+  })
+
+  it('releases a login lock after one minute', async () => {
+    await createOwner()
+    const originalNow = Date.now
+    let now = originalNow()
+    Date.now = () => now
+    try {
+      for (let failure = 0; failure < 5; failure += 1) {
+        const failedLogin = await request('/auth/login', {
+          method: 'POST',
+          body: { username: 'owner', password: 'incorrect-password' },
+        })
+        expect(failedLogin.response.status).toBe(failure === 4 ? 429 : 401)
+      }
+
+      now += 59_999
+      const stillBlocked = await request('/auth/login', {
+        method: 'POST',
+        body: { username: 'owner', password: 'a-very-secure-test-password' },
+      })
+      expect(stillBlocked.response.status).toBe(429)
+      expect(stillBlocked.data.error).toBe('محاولات كثيرة؛ حاول بعد دقيقة')
+
+      now += 1
+      const unlocked = await request('/auth/login', {
+        method: 'POST',
+        body: { username: 'owner', password: 'a-very-secure-test-password' },
+      })
+      expect(unlocked.response.status).toBe(200)
+    } finally {
+      Date.now = originalNow
+    }
   })
 })
