@@ -1,3 +1,5 @@
+
+
 export type BalanceTransaction = { amount: number; direction: 'in' | 'out'; status: 'active' | 'voided' }
 
 export function calculateTotals(transactions: BalanceTransaction[]) {

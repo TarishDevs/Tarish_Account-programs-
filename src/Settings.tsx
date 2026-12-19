@@ -16,6 +16,10 @@ const accentPresets = [
   { name: 'ذهبي', color: '#c18a24' },
 ]
 
+function defaultCardColor(): string {
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? '#202824' : '#ffffff'
+}
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await apiFetch(path, init)
   const data = await response.json() as T & { error?: string }
@@ -23,7 +27,7 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   return data
 }
 
-export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor, onAccentColorChange, textColor, onTextColorChange }: {
+export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor, onAccentColorChange, textColor, onTextColorChange, subtextColor, onSubtextColorChange, cardColor, cardColorCustomized, onCardColorChange, onCardColorCustomizedChange }: {
   onBack: () => void
   onNotice: (message: string) => void
   onOpenInvoice?: () => void
@@ -31,6 +35,12 @@ export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor,
   onAccentColorChange: (color: string) => void
   textColor: string
   onTextColorChange: (color: string) => void
+  subtextColor: string
+  onSubtextColorChange: (color: string) => void
+  cardColor: string
+  cardColorCustomized: boolean
+  onCardColorChange: (color: string) => void
+  onCardColorCustomizedChange: (customized: boolean) => void
 }) {
   const mode = getClientMode()
   const currentProfileId = getSelectedProfile()
@@ -50,6 +60,12 @@ export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor,
   const [savedAccent, setSavedAccent] = useState(accentColor)
   const [textColorDraft, setTextColorDraft] = useState(textColor)
   const [savedTextColor, setSavedTextColor] = useState(textColor)
+  const [subtextColorDraft, setSubtextColorDraft] = useState(subtextColor)
+  const [savedSubtextColor, setSavedSubtextColor] = useState(subtextColor)
+  const [cardColorDraft, setCardColorDraft] = useState(cardColor)
+  const [savedCardColor, setSavedCardColor] = useState(cardColor)
+  const [cardColorDraftCustomized, setCardColorDraftCustomized] = useState(cardColorCustomized)
+  const [savedCardColorCustomized, setSavedCardColorCustomized] = useState(cardColorCustomized)
   const [invoiceSettings, setInvoiceSettings] = useState({
     companyName: '',
     contactName: '',
@@ -91,6 +107,19 @@ export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor,
       setTextColorDraft(currentTextColor)
       setSavedTextColor(currentTextColor)
       onTextColorChange(currentTextColor)
+      const defaultSubtextColor = window.matchMedia('(prefers-color-scheme: dark)').matches ? '#a9b6ad' : '#738079'
+      const currentSubtextColor = /^#[\da-f]{6}$/i.test(settings.app_subtext_color || '') ? settings.app_subtext_color : defaultSubtextColor
+      setSubtextColorDraft(currentSubtextColor)
+      setSavedSubtextColor(currentSubtextColor)
+      onSubtextColorChange(currentSubtextColor)
+      const currentCardColor = /^#[\da-f]{6}$/i.test(settings.app_card_color || '') ? settings.app_card_color : defaultCardColor()
+      const hasCardColor = /^#[\da-f]{6}$/i.test(settings.app_card_color || '')
+      setCardColorDraft(currentCardColor)
+      setSavedCardColor(currentCardColor)
+      setCardColorDraftCustomized(hasCardColor)
+      setSavedCardColorCustomized(hasCardColor)
+      onCardColorChange(currentCardColor)
+      onCardColorCustomizedChange(hasCardColor)
       if (mode === 'online') {
         const session = await requestJson<{ profiles: Profile[] }>('/api/auth/me')
         const membership = session.profiles.find((profile) => profile.id === currentProfileId)
@@ -103,7 +132,7 @@ export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor,
     } finally {
       setLoading(false)
     }
-  }, [currentProfileId, mode, onAccentColorChange, onNotice, onTextColorChange])
+  }, [currentProfileId, mode, onAccentColorChange, onCardColorChange, onCardColorCustomizedChange, onNotice, onSubtextColorChange, onTextColorChange])
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void load() }, 0)
@@ -280,6 +309,45 @@ export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor,
     }
   }
 
+  async function saveSubtextColor() {
+    setBusy(true)
+    try {
+      await requestJson('/api/settings/app_subtext_color', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: subtextColorDraft }),
+      })
+      setSavedSubtextColor(subtextColorDraft)
+      onSubtextColorChange(subtextColorDraft)
+      onNotice('تم حفظ لون النص الثانوي')
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : 'تعذر حفظ لون النص الثانوي')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveCardColor() {
+    setBusy(true)
+    try {
+      await requestJson('/api/settings/app_card_color', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: cardColorDraft }),
+      })
+      setSavedCardColor(cardColorDraft)
+      setSavedCardColorCustomized(true)
+      onCardColorChange(cardColorDraft)
+      onCardColorCustomizedChange(true)
+      setCardColorDraftCustomized(true)
+      onNotice('تم حفظ لون البطاقات')
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : 'تعذر حفظ لون البطاقات')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (showTelegram) return <TelegramSettings onBack={() => setShowTelegram(false)} onNotice={onNotice} />
 
   return <main dir="rtl" className="settings-page">
@@ -301,10 +369,26 @@ export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor,
       </section>
       <section className="settings-panel settings-color-panel">
         <div className="settings-panel-title"><div><p className="eyebrow">المظهر</p><h2>لون النص</h2></div><span className="settings-color-preview" style={{ backgroundColor: textColorDraft }} /></div>
-        <p className="muted">غيّر لون النص الأساسي في التطبيق. يظهر التغيير فورًا، ويُحفظ عند الضغط على زر الحفظ.</p>
+        <p className="muted">لون العناوين والنصوص الأساسية. يظهر التغيير فورًا؛ اضغط حفظ اللون للاحتفاظ به.</p>
         <div className="settings-color-options">
           <label className="settings-custom-color">اختر لون النص<input aria-label="اختر لون النص" type="color" value={textColorDraft} onChange={(event) => { setTextColorDraft(event.target.value); onTextColorChange(event.target.value) }} /></label>
           <button type="button" className="primary" disabled={busy || textColorDraft === savedTextColor} onClick={() => void saveTextColor()}>حفظ لون النص</button>
+        </div>
+      </section>
+      <section className="settings-panel settings-color-panel">
+        <div className="settings-panel-title"><div><p className="eyebrow">المظهر</p><h2>لون النص الثانوي</h2></div><span className="settings-color-preview" style={{ backgroundColor: subtextColorDraft }} /></div>
+        <p className="muted">لون الشروح والتفاصيل الأقل بروزًا. يظهر التغيير فورًا؛ اضغط حفظ اللون للاحتفاظ به.</p>
+        <div className="settings-color-options">
+          <label className="settings-custom-color">اختر لون النص الثانوي<input aria-label="اختر لون النص الثانوي" type="color" value={subtextColorDraft} onChange={(event) => { setSubtextColorDraft(event.target.value); onSubtextColorChange(event.target.value) }} /></label>
+          <button type="button" className="primary" disabled={busy || subtextColorDraft === savedSubtextColor} onClick={() => void saveSubtextColor()}>حفظ لون النص الثانوي</button>
+        </div>
+      </section>
+      <section className="settings-panel settings-color-panel">
+        <div className="settings-panel-title"><div><p className="eyebrow">المظهر</p><h2>لون البطاقات</h2></div><span className="settings-color-preview" style={{ backgroundColor: cardColorDraft }} /></div>
+        <p className="muted">يُطبّق هذا اللون على بطاقات التطبيق كلها. يظهر التغيير فورًا؛ اضغط حفظ اللون للاحتفاظ به.</p>
+        <div className="settings-color-options">
+          <label className="settings-custom-color">اختر لون البطاقات<input aria-label="اختر لون البطاقات" type="color" value={cardColorDraft} onChange={(event) => { setCardColorDraft(event.target.value); setCardColorDraftCustomized(true); onCardColorChange(event.target.value); onCardColorCustomizedChange(true) }} /></label>
+          <button type="button" className="primary" disabled={busy || (cardColorDraft === savedCardColor && cardColorDraftCustomized === savedCardColorCustomized)} onClick={() => void saveCardColor()}>حفظ لون البطاقات</button>
         </div>
       </section>
 
@@ -345,7 +429,7 @@ export default function Settings({ onBack, onNotice, onOpenInvoice, accentColor,
           </form>}
         </section>}
         <section className="settings-panel">
-          <div className="settings-panel-title"><div><p className="eyebrow">حماية الحساب</p><h2>كلمة مروري</h2></div><KeyRound size={20} /></div>
+          <div className="settings-panel-title"><div><p className="eyebrow">حماية الحساب</p><h2>تغيير كلمة المرور</h2></div><KeyRound size={20} /></div>
           <form className="settings-inline-form" onSubmit={(event) => void updateOwnPassword(event)}>
             <label>الحالية<input dir="ltr" required type="password" autoComplete="current-password" value={selfPassword.current} onChange={(event) => setSelfPassword({ ...selfPassword, current: event.target.value })} /></label>
             <label>الجديدة (12 حرفًا على الأقل)<input dir="ltr" required minLength={12} maxLength={256} type="password" autoComplete="new-password" value={selfPassword.next} onChange={(event) => setSelfPassword({ ...selfPassword, next: event.target.value })} /></label>

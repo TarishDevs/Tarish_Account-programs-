@@ -124,6 +124,7 @@ main { min-height: 100vh; max-width: 1440px; margin: auto; padding: 0 5vw 60px; 
   --app-accent: #d6f25d;
   --app-accent-ink: #173b32;
   --app-text-color: #17211f;
+  --app-subtext-color: #738079;
   --app-accent-soft: color-mix(in srgb, var(--app-accent), white 88%);
   --app-accent-deep: color-mix(in srgb, var(--app-accent), #173b32 62%);
   --app-page: #f1f4f3;
@@ -132,7 +133,7 @@ main { min-height: 100vh; max-width: 1440px; margin: auto; padding: 0 5vw 60px; 
 }
 
 @media (prefers-color-scheme: dark) {
-  :root { --app-text-color: #e5ece7; }
+  :root { --app-text-color: #e5ece7; --app-subtext-color: #a9b6ad; }
 }
 
 body { background: var(--app-page); color: var(--app-text-color); }
@@ -254,4 +255,24 @@ main:not(.startup-page) :is(
   .top-navigation > button { padding: 7px 9px; font-size: 11px; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings-color-options > .primary { margin-inline-start: 0; }
+}
+
+main:not(.startup-page) :is(h1, h2, h3, h4, p, span, strong, b, em, td, th, label, a, li, dt, dd, summary, legend):not(.primary):not(.secondary):not(.status):not(.amount-in):not(.amount-out):not(.direction):not(.status-dot):not(.close-status):not(.close-day-action):not(.stat-icon):not(.stat-comparison):not(.deduction-money):not(.payroll-status):not(.recurring-status):not(.recurring-badge):not(.attendance-status):not(.debts-notice):not(.telegram-connection):not(.telegram-warning):not(.notice):not(.brand-mark):not(.debts-shortcut-icon) {
+  color: var(--app-text-color);
+}
+
+main:not(.startup-page) :is(small, .muted, .eyebrow, th, .stat span, .stat small, .stat-comparison, .live-refresh-indicator, .detail-item span, .float-unavailable, .loading-line, .monthly-loading, .no-day-transactions, .monthly-totals span, .chart-legend, .debts-footer, .recurring-overview span, .recurring-delayed span, .recurring-delayed small, .run-amount, .run-skip, .telegram-help, .telegram-outbox, .settings-inline-form label, .settings-reset-form label):not(.primary):not(.secondary):not(.status):not(.amount-in):not(.amount-out):not(.direction):not(.status-dot):not(.close-status):not(.close-day-action):not(.stat-icon):not(.deduction-money):not(.payroll-status):not(.recurring-status):not(.recurring-badge):not(.attendance-status):not(.debts-notice):not(.telegram-connection):not(.telegram-warning):not(.notice):not(.brand-mark):not(.debts-shortcut-icon) {
+  color: var(--app-subtext-color);
+}
+
+main:not(.startup-page) :is(
+  .stat, .daily-section, .monthly-section, .workspace, .recurring-widget, .recurring-panel,
+  .debts-shortcut, .debts-total, .settings-panel, .settings-profile, .settings-account,
+  .telegram-card, .invoice-panel, .debt-panel, .debtor-card, .adjustment-panel,
+  .advance-total, .advance-item, .worker-table, .worker-section, .worker-stat,
+  .attendance-settings, .holiday-panel, .attendance-grid-panel, .deduction-list,
+  .payroll-panel, .payroll-summary article, .recurring-overview > div,
+  .monthly-totals > div, .detail-item
+) {
+  background-color: var(--app-card-color) !important;
 }

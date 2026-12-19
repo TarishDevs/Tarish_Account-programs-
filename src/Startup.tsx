@@ -28,6 +28,7 @@ export default function Startup({ onReady }: { onReady: () => void }) {
   const [initialBalance, setInitialBalance] = useState('0')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [showPasswordHelp, setShowPasswordHelp] = useState(false)
 
   async function openLocal() {
     setBusy(true)
@@ -143,6 +144,7 @@ export default function Startup({ onReady }: { onReady: () => void }) {
   function goHome() {
     clearClientSession()
     setNotice('')
+    setShowPasswordHelp(false)
     setScreen('home')
   }
 
@@ -183,6 +185,8 @@ export default function Startup({ onReady }: { onReady: () => void }) {
           <label>اسم المستخدم<input dir="ltr" required minLength={3} maxLength={40} autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} /></label>
           <label>كلمة المرور<input dir="ltr" required minLength={12} maxLength={256} type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
           <div className="startup-actions"><button type="button" className="secondary" onClick={() => setScreen('server-connect')}>تغيير الخادم</button><button type="submit" className="primary" disabled={busy}>{busy ? <RefreshCw size={16} /> : null} دخول</button></div>
+          <button type="button" className="startup-forgot-link" aria-expanded={showPasswordHelp} onClick={() => setShowPasswordHelp((visible) => !visible)}>نسيت كلمة المرور؟</button>
+          {showPasswordHelp && <p className="startup-password-help" role="status">تواصل مع مالك الملف المالي ليعيّن كلمة مرور جديدة من الإعدادات. إذا كنت المالك، فتواصل مع مسؤول الخادم.</p>}
         </form>
       </>}
 

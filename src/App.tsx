@@ -84,6 +84,12 @@ const defaultAccentColor = '#d6f25d'
 function defaultTextColor(): string {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? '#e5ece7' : '#17211f'
 }
+function defaultSubtextColor(): string {
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? '#a9b6ad' : '#738079'
+}
+function defaultCardColor(): string {
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? '#202824' : '#ffffff'
+}
 const transactionCategories = ['التأمينات', 'شحن محفظة', 'استرجاع تأمينات', 'سعر طلب', 'أخرى']
 const categoryDirections: Record<string, Direction> = {
   التأمينات: 'in',
@@ -135,6 +141,9 @@ function App() {
   const [dayRollover, setDayRollover] = useState('00:00')
   const [accentColor, setAccentColor] = useState(defaultAccentColor)
   const [textColor, setTextColor] = useState(defaultTextColor)
+  const [subtextColor, setSubtextColor] = useState(defaultSubtextColor)
+  const [cardColor, setCardColor] = useState(defaultCardColor)
+  const [cardColorCustomized, setCardColorCustomized] = useState(false)
   const [selectedDay, setSelectedDay] = useState(initialToday)
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [summary, setSummary] = useState<DailySummary | null>(null)
@@ -193,6 +202,16 @@ function App() {
     document.documentElement.style.setProperty('--app-text-color', textColor)
   }, [textColor])
 
+  useEffect(() => {
+    const root = document.documentElement
+    if (cardColorCustomized) root.style.setProperty('--app-card-color', cardColor)
+    else root.style.removeProperty('--app-card-color')
+  }, [cardColor, cardColorCustomized])
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--app-subtext-color', subtextColor)
+  }, [subtextColor])
+
   function monthlyCategoryTotal(categories: string[], direction: Direction): number | null {
     if (!currentMonthlySummary) return null
     const categorySet = new Set(categories)
@@ -223,6 +242,11 @@ function App() {
     setCurrency(settings.currency || 'IQD')
     setAccentColor(/^#[\da-f]{6}$/i.test(settings.app_accent_color || '') ? settings.app_accent_color : defaultAccentColor)
     setTextColor(/^#[\da-f]{6}$/i.test(settings.app_text_color || '') ? settings.app_text_color : defaultTextColor())
+    setSubtextColor(/^#[\da-f]{6}$/i.test(settings.app_subtext_color || '') ? settings.app_subtext_color : defaultSubtextColor())
+    const storedCardColor = settings.app_card_color || ''
+    const hasCardColor = /^#[\da-f]{6}$/i.test(storedCardColor)
+    setCardColor(hasCardColor ? storedCardColor : defaultCardColor())
+    setCardColorCustomized(hasCardColor)
     const rollover = settings.day_rollover_time || '00:00'
     setDayRollover(rollover)
     const currentBusinessDay = businessDateNow(rollover)
@@ -527,7 +551,7 @@ function App() {
   if (showInvoice) return <InvoiceModule onBack={() => setShowInvoice(false)} onNotice={setNotice} />
   if (showDebts) return <DebtsModule onBack={() => setShowDebts(false)} />
   if (showRecurring) return <RecurringModule onBack={() => setShowRecurring(false)} onNotice={setNotice} />
-  if (showSettings) return <Settings onBack={() => setShowSettings(false)} onNotice={setNotice} onOpenInvoice={() => { setShowSettings(false); setShowInvoice(true) }} accentColor={accentColor} onAccentColorChange={setAccentColor} textColor={textColor} onTextColorChange={setTextColor} />
+  if (showSettings) return <Settings onBack={() => setShowSettings(false)} onNotice={setNotice} onOpenInvoice={() => { setShowSettings(false); setShowInvoice(true) }} accentColor={accentColor} onAccentColorChange={setAccentColor} textColor={textColor} onTextColorChange={setTextColor} subtextColor={subtextColor} onSubtextColorChange={setSubtextColor} cardColor={cardColor} cardColorCustomized={cardColorCustomized} onCardColorChange={setCardColor} onCardColorCustomizedChange={setCardColorCustomized} />
 
   return <main dir="rtl" className={isPastDay ? 'dashboard past-day' : 'dashboard'}>
     <header className="topbar">
